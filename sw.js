@@ -1,8 +1,6 @@
-// v8: Admin catalog moved to a private Supabase Storage bucket, so it is no
-// longer fetched same-origin. The stale-while-revalidate branch below no
-// longer caches 1.6 MB of catalog data. Bumped to purge any v7 cache that
-// still holds a copy of data/admin-songs.json.
-const CACHE_NAME = 'rk-remote-v8';
+// v9: Remote shell redesigned around a four-tab bottom nav. remote.html is
+// cached network-first, so bumping purges the old v8 shell for existing installs.
+const CACHE_NAME = 'rk-remote-v9';
 const CORE_ASSETS = [
     'remote.html',
     'manifest.json',

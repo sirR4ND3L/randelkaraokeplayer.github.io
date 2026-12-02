@@ -47,6 +47,8 @@
             --page-y: clamp(12px, 4vw, 18px);
             --card-pad: clamp(16px, 5vw, 26px);
             --stack-gap: clamp(12px, 4vw, 20px);
+            /* Fixed bottom nav: content and toasts reserve this much room. */
+            --nav-h: 64px;
         }
 
         * { box-sizing: border-box; }
@@ -79,7 +81,7 @@
             padding:
                 calc(var(--page-y) + env(safe-area-inset-top))
                 calc(var(--page-x) + env(safe-area-inset-left))
-                calc(var(--page-y) + 8px + env(safe-area-inset-bottom))
+                calc(var(--page-y) + 8px + var(--nav-h) + 12px + env(safe-area-inset-bottom))
                 calc(var(--page-x) + env(safe-area-inset-right));
             margin: 0;
             min-height: 100vh;
@@ -189,6 +191,66 @@
 
         .remote-stack { display: grid; gap: var(--stack-gap); max-width: 640px; margin: 0 auto; min-width: 0; }
 
+        /* One panel at a time, switched by the fixed bottom nav. */
+        .tab-panels { max-width: 640px; margin: 0 auto; min-width: 0; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; animation: tabIn 0.18s ease-out; }
+
+        @keyframes tabIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Fixed bottom navigation — the four destinations are always reachable,
+           regardless of how long the songbook or keypad gets. */
+        .bottom-nav {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1000;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2px;
+            padding: 6px max(8px, env(safe-area-inset-left))
+                     calc(6px + env(safe-area-inset-bottom))
+                     max(8px, env(safe-area-inset-right));
+            background: rgba(10, 10, 12, 0.9);
+            border-top: 1px solid var(--glass-border);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .bottom-nav button {
+            flex-direction: column;
+            gap: 4px;
+            min-height: calc(var(--nav-h) - 12px);
+            padding: 6px 2px;
+            border-radius: 16px;
+            border-color: transparent;
+            background: transparent;
+            color: var(--text-tertiary);
+            font-size: clamp(9px, 2.6vw, 11px);
+            font-weight: 500;
+            letter-spacing: 0.1px;
+            white-space: nowrap;
+        }
+
+        .bottom-nav button .nav-icon {
+            font-size: 20px;
+            line-height: 1;
+        }
+
+        .bottom-nav button.active {
+            background: rgba(0, 122, 255, 0.14);
+            border-color: rgba(0, 122, 255, 0.4);
+            color: var(--accent-color);
+            box-shadow: 0 4px 16px rgba(0, 122, 255, 0.15);
+        }
+
+        .bottom-nav button:active { transform: scale(0.96); }
+
         /* Quick search */
         .search-row { display: flex; align-items: center; gap: 10px; }
 
@@ -210,17 +272,21 @@
 
         .search-input-wrapper input::placeholder { color: var(--text-tertiary); }
 
-        /* Number Search behaves like a six-slot karaoke display: the value is
-           always padded (225 -> 000225), so tabular digits, a bright 000000
-           idle placeholder and right alignment read like a machine display. */
+        /* Number Search is a six-slot karaoke display: the idle 000000
+           placeholder is centred and a little larger, and typed digits are
+           padded to the same six slots. text-indent offsets the trailing
+           letter-space so the digits stay visually centred. */
         .search-input-wrapper input.number-mode {
             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-            letter-spacing: 0.14em;
+            letter-spacing: 0.12em;
+            text-indent: 0.12em;
             font-weight: 600;
-            text-align: right;
+            font-size: clamp(22px, 7vw, 30px);
+            min-height: 64px;
+            text-align: center;
         }
         .search-input-wrapper input.number-mode::placeholder {
-            color: var(--text-secondary);
+            color: var(--text-primary);
             opacity: 0.85;
         }
 
@@ -439,8 +505,8 @@
             grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
             align-content: start;
             gap: 8px;
-            max-height: 52vh;
-            max-height: min(52dvh, 480px);
+            max-height: 46vh;
+            max-height: min(46dvh, 460px);
             overflow-y: auto;
             overflow-x: hidden;
             overscroll-behavior-y: contain;
@@ -488,7 +554,7 @@
 
         .empty-state { text-align: center; color: var(--text-tertiary); padding: 30px 0; font-size: 13px; }
 
-        /* Songbook panel header + collapse */
+        /* Songbook panel header */
         .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
         .card-head .card-label { margin: 0; }
 
@@ -499,23 +565,6 @@
         }
 
         .songbook-summary { margin: 10px 0 0; font-size: 12px; color: var(--text-tertiary); line-height: 1.6; }
-
-        /* Animate the row track rather than max-height: no guessed pixel value
-           and no jank when the list is long. visibility flips after the
-           transition so collapsed controls leave the tab order. */
-        .songbook-body {
-            display: grid;
-            grid-template-rows: 1fr;
-            transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s;
-        }
-
-        .songbook-body.collapsed {
-            grid-template-rows: 0fr;
-            visibility: hidden;
-            transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.35s;
-        }
-
-        .songbook-inner { overflow: hidden; min-height: 0; }
 
         /* Songbook loading skeleton — shows "(No songs loaded)" today, which
            reads as a broken songbook on slow venue Wi-Fi. */
@@ -719,7 +768,7 @@
         .toast-container {
             position: fixed;
             left: 50%;
-            bottom: calc(16px + env(safe-area-inset-bottom));
+            bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom));
             transform: translateX(-50%);
             z-index: 6000;
             display: grid;
@@ -788,7 +837,7 @@
             .song-row .num { min-width: 42px; height: 34px; font-size: 13px; border-radius: 10px; }
             .song-row .meta .title { font-size: 13px; }
             .song-row .meta .artist { font-size: 11.5px; }
-            .song-list { max-height: min(50dvh, 420px); }
+            .song-list { max-height: min(44dvh, 400px); }
             .pair-card p { font-size: 13px; }
             button.toggle-btn { padding: 6px 10px; font-size: 11px; }
             button.pad-key { min-height: 50px; font-size: 20px; }
@@ -797,7 +846,7 @@
         /* Wide phones, tablets, desktop */
         @media (min-width: 600px) {
             body { --page-x: clamp(16px, 4vw, 24px); }
-            .song-list { gap: 10px; max-height: min(52dvh, 640px); }
+            .song-list { gap: 10px; max-height: min(46dvh, 600px); }
         }
 
         /* Short landscape screens (phones + small tablets) */
@@ -807,7 +856,12 @@
                 --page-x: 14px;
                 --card-pad: 12px 14px;
                 --stack-gap: 10px;
+                --nav-h: 48px;
             }
+
+            .bottom-nav { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+            .bottom-nav button { min-height: 42px; font-size: 9px; }
+            .bottom-nav button .nav-icon { font-size: 17px; }
 
             h1 { font-size: clamp(1.2rem, 4vw, 1.6rem); margin-bottom: 6px; }
             .remote-header { margin-bottom: 10px; }
@@ -816,7 +870,7 @@
             .card-head { margin-bottom: 8px; }
             .search-input-wrapper input, .song-filter { padding: 9px 14px; }
             button { min-height: 42px; padding: 8px 16px; font-size: 13px; }
-            .song-list { max-height: min(50dvh, 380px); }
+            .song-list { max-height: min(44dvh, 340px); }
             .song-modal { max-height: calc(100dvh - 24px); }
             .song-modal h2 { font-size: clamp(16px, 4.5vw, 20px); }
             .song-modal .song-artist { font-size: 13px; }
@@ -883,81 +937,119 @@
         </div>
     </section>
 
-    <div id="remoteApp" class="remote-stack hidden">
-        <!-- Quick Search -->
-        <section class="glass-card">
-            <p class="card-label">Quick Search</p>
-            <div class="search-row">
-                <div class="search-input-wrapper">
-                    <input type="text" id="quickSearchInput" placeholder="Search the title songs..." autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Quick song search">
+    <main id="remoteApp" class="tab-panels hidden">
+        <!-- Song Search -->
+        <section id="tab-song" class="tab-panel active" role="tabpanel" aria-labelledby="navSong">
+            <div class="glass-card">
+                <p class="card-label">Song Search</p>
+                <div class="search-row">
+                    <div class="search-input-wrapper">
+                        <input type="text" id="titleSearchInput" placeholder="Search the title songs..." autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Song title search">
+                    </div>
                 </div>
-                <button id="quickModeToggle" class="toggle-btn" type="button" onclick="toggleQuickMode()" aria-pressed="false">Number Search</button>
+                <div class="search-actions" id="titleActions">
+                    <button id="titlePlayBtn" class="btn-primary" type="button" onclick="quickText(true)"><span class="btn-label">▶ Play Now</span></button>
+                    <button id="titleReserveBtn" class="btn-glass" type="button" onclick="quickText(false)"><span class="btn-label">Reserve</span></button>
+                </div>
+                <p id="titleHint" class="hint-text">Not in the songbook? Search by title/artist for best results.</p>
+                <button class="btn-glass" type="button" style="width:100%;margin-top:14px;" onclick="setTab('book')">📖 Show songbook</button>
             </div>
-            <div class="search-actions" id="quickActions">
-                <button id="quickPlayBtn" class="btn-primary" type="button" onclick="quickText(true)"><span class="btn-label">▶ Play Now</span></button>
-                <button id="quickReserveBtn" class="btn-glass" type="button" onclick="quickText(false)"><span class="btn-label">Reserve</span></button>
-            </div>
-            <p id="quickHint" class="hint-text">Not in the songbook? Search by title/artist for best results.</p>
+        </section>
 
-            <!-- Player volume. Lives here rather than on the player screen so the
-                 stage stays clean and the host controls it from the phone. -->
-            <div id="volumeCard" class="volume-card">
-                <div class="volume-head">
-                    <p class="card-label">Volume</p>
-                    <span id="volumeValue" class="volume-value">100</span>
+        <!-- Number Search -->
+        <section id="tab-number" class="tab-panel" role="tabpanel" aria-labelledby="navNumber">
+            <div class="glass-card">
+                <p class="card-label">Number Search</p>
+                <div class="search-row">
+                    <div class="search-input-wrapper">
+                        <input type="tel" id="numberSearchInput" class="number-mode" placeholder="000000"
+                               inputmode="numeric" pattern="[0-9]*" aria-describedby="numberFieldHint"
+                               autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                               aria-label="Songbook number">
+                    </div>
                 </div>
-                <div class="volume-row">
-                    <span aria-hidden="true">🔇</span>
-                    <input type="range" id="volumeSlider" min="0" max="100" step="5" value="100"
-                           aria-label="Player volume" aria-describedby="volumeHint">
-                    <span aria-hidden="true">🔊</span>
+                <div class="search-actions" id="numberActions">
+                    <button id="numberPlayBtn" class="btn-primary" type="button" onclick="quickText(true)"><span class="btn-label">▶ Play Now</span></button>
+                    <button id="numberReserveBtn" class="btn-glass" type="button" onclick="quickText(false)"><span class="btn-label">Reserve</span></button>
                 </div>
-                <div class="volume-actions">
-                    <button id="volumeApplyBtn" class="btn-glass" type="button" onclick="sendVolume()">Set volume</button>
-                </div>
-                <p id="volumeHint" class="hint-text">Changes send automatically. Applies to the player screen until the song or page reloads.</p>
-            </div>
+                <p id="numberFieldHint" class="hint-text">Tap the keypad — digits fill in from the right (000000–999999).</p>
+                <button class="btn-glass" type="button" style="width:100%;margin-top:12px;" onclick="setTab('book')">📖 Show songbook</button>
 
-            <!-- Number pad: only visible in Number Search mode -->
-            <div id="numberPad" class="hidden">
-                <div class="pad-head">
-                    <p class="card-label">Song Number</p>
-                    <button id="padSoundBtn" class="toggle-btn" type="button" onclick="togglePadSound()" aria-pressed="true">🔊 Sound</button>
-                </div>
-                <div id="padPreview" class="pad-preview hint-state" aria-live="polite">Enter a song number (000000–999999)</div>
-                <div class="pad-grid" role="group" aria-label="Number keypad">
-                    <button class="pad-key" type="button" onclick="pressPadKey('1')" aria-label="1">1</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('2')" aria-label="2">2</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('3')" aria-label="3">3</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('4')" aria-label="4">4</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('5')" aria-label="5">5</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('6')" aria-label="6">6</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('7')" aria-label="7">7</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('8')" aria-label="8">8</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('9')" aria-label="9">9</button>
-                    <button class="pad-key action-key" type="button" onclick="padClear()" aria-label="Clear">C</button>
-                    <button class="pad-key" type="button" onclick="pressPadKey('0')" aria-label="0">0</button>
-                    <button class="pad-key action-key hold-key" type="button" onclick="padBackspace()" onpointerdown="startPadHold(this)" onpointerup="cancelPadHold(this)" onpointerleave="cancelPadHold(this)" onpointercancel="cancelPadHold(this)" aria-label="Backspace, hold to clear"><span class="glyph">⌫</span></button>
+                <div id="numberPad">
+                    <div class="pad-head">
+                        <p class="card-label">Song Number</p>
+                    </div>
+                    <div id="padPreview" class="pad-preview hint-state" aria-live="polite">Enter a song number (000000–999999)</div>
+                    <div class="pad-grid" role="group" aria-label="Number keypad">
+                        <button class="pad-key" type="button" onclick="pressPadKey('1')" aria-label="1">1</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('2')" aria-label="2">2</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('3')" aria-label="3">3</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('4')" aria-label="4">4</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('5')" aria-label="5">5</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('6')" aria-label="6">6</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('7')" aria-label="7">7</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('8')" aria-label="8">8</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('9')" aria-label="9">9</button>
+                        <button class="pad-key action-key" type="button" onclick="padClear()" aria-label="Clear">C</button>
+                        <button class="pad-key" type="button" onclick="pressPadKey('0')" aria-label="0">0</button>
+                        <button class="pad-key action-key hold-key" type="button" onclick="padBackspace()" onpointerdown="startPadHold(this)" onpointerup="cancelPadHold(this)" onpointerleave="cancelPadHold(this)" onpointercancel="cancelPadHold(this)" aria-label="Backspace, hold to clear"><span class="glyph">⌫</span></button>
+                    </div>
                 </div>
             </div>
         </section>
 
         <!-- Songbook -->
-        <section class="glass-card">
-            <div class="card-head">
-                <p class="card-label">Songbook <span id="songbookCount"></span></p>
-                <button id="songbookToggle" class="toggle-btn" type="button" onclick="toggleSongbook()" aria-expanded="true" aria-controls="songbookBody">Hide</button>
+        <section id="tab-book" class="tab-panel" role="tabpanel" aria-labelledby="navBook">
+            <div class="glass-card">
+                <div class="card-head">
+                    <p class="card-label">Songbook <span id="songbookCount"></span></p>
+                </div>
+                <input type="text" id="songFilter" class="song-filter" placeholder="🔍 Filter title, artist or number..." oninput="onFilterInput()" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Filter songbook">
+                <div id="songList" class="song-list"></div>
+                <p id="songEmpty" class="empty-state">(Loading songs...)</p>
+                <p id="songbookSummary" class="songbook-summary"></p>
             </div>
-            <div id="songbookBody" class="songbook-body">
-                <div class="songbook-inner">
-                    <input type="text" id="songFilter" class="song-filter" placeholder="🔍 Filter title, artist or number..." oninput="onFilterInput()" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Filter songbook">
-                    <div id="songList" class="song-list"></div>
-                    <p id="songEmpty" class="empty-state">(Loading songs...)</p>
+        </section>
+
+        <!-- Settings -->
+        <section id="tab-settings" class="tab-panel" role="tabpanel" aria-labelledby="navSettings">
+            <div class="glass-card">
+                <p class="card-label">Settings</p>
+
+                <div id="volumeCard" class="volume-card" style="margin-top:0;">
+                    <div class="volume-head">
+                        <p class="card-label">Volume</p>
+                        <span id="volumeValue" class="volume-value">100</span>
+                    </div>
+                    <div class="volume-row">
+                        <span aria-hidden="true">🔇</span>
+                        <input type="range" id="volumeSlider" min="0" max="100" step="5" value="100"
+                               aria-label="Player volume" aria-describedby="volumeHint">
+                        <span aria-hidden="true">🔊</span>
+                    </div>
+                    <div class="volume-actions">
+                        <button id="volumeApplyBtn" class="btn-glass" type="button" onclick="sendVolume()">Set volume</button>
+                    </div>
+                    <p id="volumeHint" class="hint-text">Changes send automatically. Applies to the player screen until the song or page reloads.</p>
+                </div>
+
+                <div class="volume-card">
+                    <div class="volume-head">
+                        <p class="card-label">Keypad sounds</p>
+                    </div>
+                    <button id="padSoundBtn" class="btn-glass" type="button" onclick="togglePadSound()" aria-pressed="true" style="width:100%;">🔊 Sound</button>
+                    <p class="hint-text">Digit taps play a short tone. Mute it for quiet venues.</p>
                 </div>
             </div>
-            <p id="songbookSummary" class="songbook-summary"></p>
         </section>
-    </div>
+    </main>
+
+    <nav id="bottomNav" class="bottom-nav hidden" role="tablist" aria-label="Remote sections">
+        <button id="navSong" type="button" role="tab" aria-selected="true" aria-controls="tab-song" class="active" onclick="setTab('song')"><span class="nav-icon" aria-hidden="true">🔍</span>Song Search</button>
+        <button id="navNumber" type="button" role="tab" aria-selected="false" aria-controls="tab-number" onclick="setTab('number')"><span class="nav-icon" aria-hidden="true">#️⃣</span>Number Search</button>
+        <button id="navBook" type="button" role="tab" aria-selected="false" aria-controls="tab-book" onclick="setTab('book')"><span class="nav-icon" aria-hidden="true">📖</span>Songbook</button>
+        <button id="navSettings" type="button" role="tab" aria-selected="false" aria-controls="tab-settings" onclick="setTab('settings')"><span class="nav-icon" aria-hidden="true">⚙️</span>Settings</button>
+    </nav>
 
     <!-- Song action modal -->
     <div id="songModal" class="song-modal-overlay" style="display:none;" onclick="if(event.target===this)closeSongModal()">
@@ -1057,12 +1149,14 @@
         let torchOn = false;
 
         // --- UI state ---
-        let quickMode = 'text';                       // 'text' | 'number'
+        // 'song' | 'number' | 'book' | 'settings' — which bottom-nav panel is up.
+        const TAB_IDS = ['song', 'number', 'book', 'settings'];
+        const TAB_PREF_KEY = 'rk_remote_tab';
+        let activeTab = 'song';
         // Digits typed in Number Search, before zero-padding. Empty means the
         // field shows the 000000 idle placeholder. 225 renders as 000225.
         let padDigits = '';
         let padSoundOn = readPref('rk_remote_pad_sound', true);
-        let songbookOpen = readPref('rk_remote_songbook', true);
         let padAudioPool = null;
         let songbookLoading = false;
         let songbookError = false;
@@ -1093,6 +1187,28 @@
             try { localStorage.setItem(key, String(value)); } catch (e) {}
         }
 
+        // Bottom navigation: exactly one panel is in the DOM flow at a time.
+        // The pref keeps a returning guest on the tab they were using.
+        function setTab(name, silent) {
+            if (TAB_IDS.indexOf(name) === -1) return;
+            activeTab = name;
+            TAB_IDS.forEach(id => {
+                const panel = el('tab-' + id);
+                const nav = el('nav' + id.charAt(0).toUpperCase() + id.slice(1));
+                const on = id === name;
+                if (panel) panel.classList.toggle('active', on);
+                if (nav) {
+                    nav.classList.toggle('active', on);
+                    nav.setAttribute('aria-selected', String(on));
+                    nav.tabIndex = on ? 0 : -1;
+                }
+            });
+            if (!silent) {
+                writePref(TAB_PREF_KEY, name);
+                vibrate(HAPTICS.toggle);
+            }
+        }
+
         // ---------------------------------------------------------------
         // Pairing / identity
         // ---------------------------------------------------------------
@@ -1111,6 +1227,7 @@
             window.history.replaceState({}, '', window.location.pathname);
             document.getElementById('pairCard').classList.add('hidden');
             document.getElementById('remoteApp').classList.remove('hidden');
+            document.getElementById('bottomNav').classList.remove('hidden');
             setupPlayerBadge(pid);
             watchPlayerStatus(pid);
             loadSongbook();
@@ -1570,52 +1687,21 @@
         function updateSongbookSummary() {
             const node = el('songbookSummary');
             if (!node) return;
-            if (!allSongsData.length) { node.innerText = ''; return; }
-            node.innerText = songbookOpen
-                ? 'Tap a song to play or reserve it.'
-                : allSongsData.length.toLocaleString() + ' songs — tap Show to browse.';
-        }
-
-        function setSongbookOpen(open) {
-            songbookOpen = open;
-            writePref('rk_remote_songbook', open);
-
-            const body = el('songbookBody');
-            const btn = el('songbookToggle');
-            body.classList.toggle('collapsed', !open);
-            btn.innerText = open ? 'Hide' : 'Show';
-            btn.setAttribute('aria-expanded', String(open));
-            updateSongbookSummary();
-        }
-
-        function toggleSongbook() {
-            vibrate(HAPTICS.toggle);
-            setSongbookOpen(!songbookOpen);
+            node.innerText = allSongsData.length ? 'Tap a song to play or reserve it.' : '';
         }
 
         // ---------------------------------------------------------------
-        // Quick search (mirrors index.html sidebar logic)
+        // Search tabs (Song Search / Number Search)
         // ---------------------------------------------------------------
-        function toggleQuickMode() {
-            quickMode = quickMode === 'text' ? 'number' : 'text';
-            vibrate(HAPTICS.toggle);
-            syncQuickModeUI();
-        }
-
-        // The hint is useful once. Number mode keeps it because the keypad
-        // instructions are still needed there.
+        // The title hint is useful once; after a successful send it hides.
+        // Number Search keeps its keypad instructions in the markup at all times.
         const HINT_DISMISSED_KEY = 'rk_hint_dismissed';
         let quickHintDismissed = false;
         try { quickHintDismissed = localStorage.getItem(HINT_DISMISSED_KEY) === '1'; } catch (_) {}
 
         function applyQuickHint() {
-            const hint = el('quickHint');
-            if (!hint) return;
-            const isNumber = quickMode === 'number';
-            hint.classList.toggle('hidden', quickHintDismissed && !isNumber);
-            hint.innerText = isNumber
-                ? 'Tap the keypad — digits fill in from the right (000000–999999).'
-                : 'Not in the songbook? Search by title/artist for best results.';
+            const hint = el('titleHint');
+            if (hint) hint.classList.toggle('hidden', quickHintDismissed);
         }
 
         function dismissQuickHint() {
@@ -1623,33 +1709,6 @@
             quickHintDismissed = true;
             try { localStorage.setItem(HINT_DISMISSED_KEY, '1'); } catch (_) {}
             applyQuickHint();
-        }
-
-        function syncQuickModeUI() {
-            const isNumber = quickMode === 'number';
-            const toggle = el('quickModeToggle');
-            const input = el('quickSearchInput');
-
-            // The label always names the mode you would switch TO.
-            toggle.classList.toggle('active', isNumber);
-            toggle.setAttribute('aria-pressed', String(isNumber));
-            toggle.innerText = isNumber ? 'Text Search' : 'Number Search';
-
-            // tel + inputmode numeric opens the digit keypad on phones while
-            // still preserving leading zeros (type="number" strips them).
-            input.type = isNumber ? 'tel' : 'text';
-            input.setAttribute('inputmode', isNumber ? 'numeric' : 'text');
-            input.setAttribute('pattern', isNumber ? '[0-9]*' : '');
-            input.classList.toggle('number-mode', isNumber);
-            input.placeholder = isNumber ? '000000' : 'Search the title songs...';
-            input.setAttribute('aria-label', isNumber ? 'Songbook number' : 'Quick song search');
-
-            el('numberPad').classList.toggle('hidden', !isNumber);
-            applyQuickHint();
-
-            padDigits = '';
-            renderPadInput();
-            updatePadPreview();
         }
 
         // Digits only, keeping the last six: a seventh keypress shifts the
@@ -1665,17 +1724,14 @@
         }
 
         function renderPadInput() {
-            const input = el('quickSearchInput');
-            input.value = currentNumberCode();
+            el('numberSearchInput').value = currentNumberCode();
         }
 
-        // Physical and paste input still has to stay numeric in number mode.
-        // Re-deriving the digits from the visible value also makes Backspace
-        // behave like the machine display (000225 -> 000022).
+        // Typing/pasting stays numeric; re-deriving the digits from the visible
+        // value keeps Backspace machine-like (000225 -> 000022).
         function onQuickInput() {
-            if (quickMode !== 'number') return;
-            const input = el('quickSearchInput');
-            padDigits = sanitizeNumberInput(input.value);
+            if (activeTab !== 'number') return;
+            padDigits = sanitizeNumberInput(el('numberSearchInput').value);
             renderPadInput();
             updatePadPreview();
         }
@@ -1720,7 +1776,7 @@
             Object.keys(CONFIG.NUMBER_SOUND_EFFECTS).forEach(digit => {
                 const audio = new Audio(CONFIG.NUMBER_SOUND_EFFECTS[digit]);
                 audio.preload = 'auto';
-                audio.volume = 0.3;
+                audio.volume = 0.5;
                 padAudioPool[digit] = audio;
             });
         }
@@ -1892,11 +1948,11 @@
         }
 
         function quickText(playNow) {
-            if (quickMode === 'number') return quickNumber(playNow);
+            if (activeTab === 'number') return quickNumber(playNow);
             return quickTextSearch(playNow);
         }
 
-        // Number mode: the player resolves song_code through
+        // Number tab: the player resolves song_code through
         // playSongByNumber(), so the remote never has to resolve it itself.
         // The local lookup only feeds the preview.
         async function quickNumber(playNow) {
@@ -1907,7 +1963,7 @@
             }
 
             const song = resolveSongByCode(code);
-            const btn = playNow ? el('quickPlayBtn') : el('quickReserveBtn');
+            const btn = playNow ? el('numberPlayBtn') : el('numberReserveBtn');
             await sendCommand({
                 action: playNow ? 'play' : 'reserve',
                 songCode: code,
@@ -1920,11 +1976,11 @@
         }
 
         async function quickTextSearch(playNow) {
-            const input = el('quickSearchInput');
+            const input = el('titleSearchInput');
             const query = input.value.trim();
             if (!query) return;
 
-            const btn = playNow ? el('quickPlayBtn') : el('quickReserveBtn');
+            const btn = playNow ? el('titlePlayBtn') : el('titleReserveBtn');
             setQuickLoading(true, btn);
 
             try {
@@ -2191,7 +2247,8 @@
         // Confirmation lands on the button the guest actually pressed, not only
         // in a toast two seconds later.
         function captureIdleLabels() {
-            ['quickPlayBtn', 'quickReserveBtn', 'modalPlayBtn', 'modalReserveBtn'].forEach(id => {
+            ['titlePlayBtn', 'titleReserveBtn', 'numberPlayBtn', 'numberReserveBtn',
+             'modalPlayBtn', 'modalReserveBtn'].forEach(id => {
                 const btn = el(id);
                 const label = btn && btn.querySelector('.btn-label');
                 if (btn && label) btn.dataset.idleLabel = label.innerText;
@@ -2220,8 +2277,12 @@
 
         function setCommandBusy(on) {
             commandInFlight = on;
-            const actions = el('quickActions');
-            if (actions) actions.classList.toggle('busy', on);
+            // Both search tabs dim: a second command from the other tab cannot
+            // stack a second 20s poll on top of the first.
+            ['titleActions', 'numberActions'].forEach(id => {
+                const actions = el(id);
+                if (actions) actions.classList.toggle('busy', on);
+            });
             // A volume change that arrived while a song command was running
             // goes out now, with the latest slider value.
             if (!on && volumeResend) scheduleVolumeFlush();
@@ -2276,17 +2337,29 @@
 
             const active = document.activeElement;
 
+            // Arrow keys move between tabs while the bottom nav has focus.
+            if (active && active.closest && active.closest('#bottomNav') &&
+                (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                e.preventDefault();
+                const step = e.key === 'ArrowRight' ? 1 : TAB_IDS.length - 1;
+                const next = TAB_IDS[(TAB_IDS.indexOf(activeTab) + step) % TAB_IDS.length];
+                setTab(next);
+                el('nav' + next.charAt(0).toUpperCase() + next.slice(1)).focus();
+                return;
+            }
+
             // Enter plays, Shift+Enter reserves (mirrors app.js).
             if (e.key === 'Enter' && !el('remoteApp').classList.contains('hidden')) {
-                if (active && active.id === 'quickSearchInput') {
+                const searchInputId = activeTab === 'number' ? 'numberSearchInput' : 'titleSearchInput';
+                if (active && active.id === searchInputId) {
                     quickText(!e.shiftKey);
                     return;
                 }
             }
 
             // Digit feedback when typing a number on a physical keyboard.
-            if (quickMode === 'number' && /^[0-9]$/.test(e.key) && !e.repeat &&
-                active && active.id === 'quickSearchInput') {
+            if (activeTab === 'number' && /^[0-9]$/.test(e.key) && !e.repeat &&
+                active && active.id === 'numberSearchInput') {
                 playDigitSound(e.key);
             }
 
@@ -2309,13 +2382,19 @@
 
         captureIdleLabels();
         el('songList').addEventListener('click', onSongListClick);
-        el('quickSearchInput').addEventListener('input', onQuickInput);
+        el('numberSearchInput').addEventListener('input', onQuickInput);
 
         // Volume slider: trailing debounce means one command per drag pause.
         // All sends are serialized in flushVolume() above.
         el('volumeSlider').addEventListener('input', scheduleVolume);
-        setSongbookOpen(songbookOpen);
-        syncQuickModeUI();
+        applyQuickHint();
+
+        let initialTab = 'song';
+        try {
+            const storedTab = localStorage.getItem(TAB_PREF_KEY);
+            if (TAB_IDS.indexOf(storedTab) > -1) initialTab = storedTab;
+        } catch (_) {}
+        setTab(initialTab, true);
 
         const padSoundBtn = el('padSoundBtn');
         padSoundBtn.innerText = padSoundOn ? '🔊 Sound' : '🔇 Muted';
