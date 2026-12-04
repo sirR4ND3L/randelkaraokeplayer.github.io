@@ -171,8 +171,12 @@ enabling the GitHub workflow, or both will scan and consume double the quota:
 powershell -ExecutionPolicy Bypass -File tools\schedule-daily-scan.ps1 -Unregister
 ```
 
-GitHub can delay scheduled runs and disables cron after ~60 days of no pushes;
-push something occasionally. Review and import remain manual in either case.
+GitHub can delay scheduled runs and disables cron after ~60 days of no
+activity. `.github/workflows/heartbeat.yml` makes one harmless commit on the
+1st of each month to prevent that. **One-time requirement:** GitHub → Settings
+→ Actions → General → Workflow permissions → **Read and write**, so the
+heartbeat can push. (If you prefer, just push any small commit every couple of
+months instead.) Review and import remain manual in either case.
 
 **Alternative: Windows Task Scheduler.** You can let Windows run the boring,
 quota-safe part daily while keeping review and import manual:

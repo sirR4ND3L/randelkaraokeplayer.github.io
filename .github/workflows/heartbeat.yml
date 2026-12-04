@@ -1,0 +1,44 @@
+name: Keep scheduled workflows active
+
+# GitHub disables scheduled workflows after ~60 days of no repository
+# activity. This harmless monthly commit keeps the daily catalog scan alive.
+#
+# Requires: Settings -> Actions -> General -> Workflow permissions ->
+#           "Read and write" (so GITHUB_TOKEN can push).
+#
+# Runs on the 1st of each month at 03:00 UTC. It only rewrites a timestamp
+# file; it never touches site content or database data.
+
+on:
+  schedule:
+    - cron: '0 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Write heartbeat timestamp
+        run: |
+          mkdir -p .github
+          echo "last heartbeat: $(date -u +'%Y-%m-%dT%H:%M:%SZ')" > .github/heartbeat.txt
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .github/heartbeat.txt
+          if git diff --staged --quiet; then
+            echo "No change to commit."
+          else
+            git commit -m "chore: monthly heartbeat (keep scheduled scans active)"
+            git push
+          fi

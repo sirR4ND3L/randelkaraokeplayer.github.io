@@ -577,6 +577,7 @@ instead of a browser page (open decision #4: small MVP can start outside
 | `tools/run-daily-scan.mjs` | New | One-command seed + scan batch with timestamped logging |
 | `tools/schedule-daily-scan.ps1` | New | Registers/removes a Windows Scheduled Task for the daily runner |
 | `.github/workflows/daily-scan.yml` | New | Cloud cron: seed + scan daily with secrets from GitHub, no Windows needed |
+| `.github/workflows/heartbeat.yml` | New | Monthly harmless commit keeps GitHub's cron from being disabled after 60 days of inactivity |
 | `tools/.env.example` | New | Secrets/config template; never commit a filled-in `.env` |
 | `.gitignore` | Changed | Stop ignoring all of `tools/`; ignore `.env` files explicitly |
 | `supabase/README.md` | Changed | Migration run order + tool runbook |
@@ -620,7 +621,9 @@ node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
 - **Triggering**: the seed/scan cycle can be scheduled with Windows Task
   Scheduler (`tools/schedule-daily-scan.ps1`) or, preferably, with GitHub
   Actions (`.github/workflows/daily-scan.yml`) so no Windows machine is
-  needed. Use only one scheduler at a time. Approval and import stay explicit
+  needed. A monthly heartbeat commit keeps GitHub's cron enabled past its
+  60-day inactivity cutoff (requires read/write workflow permissions). Use
+  only one scheduler at a time. Approval and import stay explicit
   manual steps. No service-role key ever reaches the browser or the repo, and
   `AUTOMATION_ENABLED=false` remains a kill switch.
 - **Not done yet**: browser review page in `manage.html`, status badges in

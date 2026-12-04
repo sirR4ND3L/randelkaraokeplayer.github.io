@@ -91,6 +91,9 @@ node tools/review-admin-catalog-matches.mjs --reset-ids 30
 ```powershell
 # GitHub: edit .github/workflows/daily-scan.yml, then commit + push.
 # Test manually: GitHub -> Actions -> Daily admin catalog scan -> Run workflow.
+# Heartbeat: .github/workflows/heartbeat.yml commits a timestamp monthly so
+# GitHub does not disable the daily schedule after 60 days of inactivity.
+# One-time: Settings -> Actions -> General -> Workflow permissions -> Read and write.
 
 # Windows alternative (only one scheduler at a time!)
 powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1"
