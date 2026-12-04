@@ -1,6 +1,6 @@
 # Admin Catalog Bulk Search / Cache / Dedup Automation — Plan
 
-**Status:** 📝 Planned — not implemented  
+**Status:** ✅ MVP implemented (§17) — phases 1–4 via CLI tools; no browser UI changes yet  
 **Date:** 2026-12-04  
 **Scope:** Automate scanning songs from the Admin catalog, caching YouTube match results in a separate staging table, checking duplicates against the official songbook, and safely importing approved matches into `karaoke_search_cache`.  
 **Related files:** `admin-songs.html`, `tools/build-admin-songlist.mjs`, `supabase/migrations/2026-10-19_song_numbers_admin_cleanup.sql`, `supabase/migrations/2026-11-06_admin_catalog_storage.sql`, `supabase/migrations/2026-11-06_admin_origin.sql`, `plan/ADMIN-CATALOG-SONGBOOK-PLAN.md`
@@ -108,7 +108,7 @@ One row per unique catalog song (by normalized catalog key).
 | `id` | `bigint identity primary key` | Internal row id |
 | `catalog_title` | `text not null` | Original/cleaned catalog title |
 | `catalog_artist` | `text not null` | Original/cleaned catalog artist |
-| `catalog_key` | `text not null unique` | Stable dedup key, e.g. `lower(title)\u0000lower(artist)` after cleaning |
+| `catalog_key` | `text not null unique` | Stable dedup key, e.g. `lower(title)` + U+001F + `lower(artist)` after cleaning (NUL cannot be stored in Postgres `text`) |
 | `search_query` | `text not null` | Same normalization as `admin-songs.html buildSearchQuery()` |
 | `status` | `text not null default 'pending'` | Workflow state |
 | `match_confidence` | `numeric(5,4)` | Optional 0..1 confidence score |
@@ -553,3 +553,69 @@ The safest MVP that delivers value without polluting `karaoke_search_cache`:
 5. Add manual review/import step before writing anything to `karaoke_search_cache`.
 
 This gives automation and caching immediately, while keeping the official songbook safe.
+
+---
+
+## 17. Implementation status (2026-12-04)
+
+The recommended MVP from §16 is implemented. The review/import loop is a CLI
+instead of a browser page (open decision #4: small MVP can start outside
+`manage.html`); no existing site page was modified.
+
+### Files added / changed
+
+| File | Status | Notes |
+|---|---|---|
+| `supabase/migrations/2026-12-04_admin_catalog_matches.sql` | New | Staging table + event log, status CHECK, indexes, updated_at trigger, admin-only RLS |
+| `tools/lib/admin-catalog-config.mjs` | New | `.env` loader, config defaults, CLI parsing, PT quota window, sanitization |
+| `tools/lib/admin-catalog-normalize.mjs` | New | Exact parity with `admin-songs.html` normalizers + deterministic candidate scoring |
+| `tools/lib/admin-catalog-db.mjs` | New | Dependency-free Supabase REST client (fetch), chunking, audit helper |
+| `tools/seed-admin-catalog-matches.mjs` | New | Phase 2: Storage/local seed, idempotent upsert, bulk songbook dedup |
+| `tools/scan-admin-catalog-matches.mjs` | New | Phase 3: resumable, delayed, daily-capped YouTube scan; staging-only writes |
+| `tools/review-admin-catalog-matches.mjs` | New | Phase 4 review gate: report/list/approve/reject/skip/reset/manual pick |
+| `tools/import-admin-catalog-matches.mjs` | New | Phase 4 import: dry-run default, recheck duplicates, audit, conflict handling |
+| `tools/run-daily-scan.mjs` | New | One-command seed + scan batch with timestamped logging |
+| `tools/schedule-daily-scan.ps1` | New | Registers/removes a Windows Scheduled Task for the daily runner |
+| `.github/workflows/daily-scan.yml` | New | Cloud cron: seed + scan daily with secrets from GitHub, no Windows needed |
+| `tools/.env.example` | New | Secrets/config template; never commit a filled-in `.env` |
+| `.gitignore` | Changed | Stop ignoring all of `tools/`; ignore `.env` files explicitly |
+| `supabase/README.md` | Changed | Migration run order + tool runbook |
+
+### Run order
+
+```bash
+node tools/seed-admin-catalog-matches.mjs --dry-run
+node tools/seed-admin-catalog-matches.mjs
+node tools/scan-admin-catalog-matches.mjs --dry-run
+node tools/scan-admin-catalog-matches.mjs
+node tools/review-admin-catalog-matches.mjs --report
+node tools/review-admin-catalog-matches.mjs --approve-ids 12,13
+node tools/import-admin-catalog-matches.mjs --all-approved            # preview
+node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
+```
+
+### Decisions taken for the MVP
+
+- **Auto-import is off**: `CATALOG_AUTO_APPROVE=false`; every match lands in
+  `needs_review`. The optional `--auto-approve` flag requires the explicit
+  `--auto-approve` CLI switch *and* a score of at least
+  `CATALOG_AUTO_APPROVE_MIN_CONFIDENCE` (0.95).
+- **Worker location**: dependency-free Node CLI tools in `tools/` (open
+  decision #2 recommendation). No service-role key or YouTube key is exposed
+  to the browser.
+- **Catalog source**: private Storage `catalogs/admin-songs.json` is canonical;
+  `--from local` is the dev fallback.
+- **Audit**: append-only `admin_catalog_match_events` logs run summaries and
+  per-row transitions; `CATALOG_ACTOR_USER_ID` attributes CLI actions.
+- **catalog_key separator**: U+001F (unit separator), not the `\u0000` sketched
+  in §5.1 — PostgreSQL `text` cannot store NUL bytes.
+- **Triggering**: the seed/scan cycle can be scheduled with Windows Task
+  Scheduler (`tools/schedule-daily-scan.ps1`) or, preferably, with GitHub
+  Actions (`.github/workflows/daily-scan.yml`) so no Windows machine is
+  needed. Use only one scheduler at a time. Approval and import stay explicit
+  manual steps. No service-role key ever reaches the browser or the repo, and
+  `AUTOMATION_ENABLED=false` remains a kill switch.
+- **Not done yet**: browser review page in `manage.html`, status badges in
+  `admin-songs.html`, metrics/alerts dashboard (phase 5), and any change to
+  `karaoke_search_cache` schema. The backend `/api/youtube-search` still needs
+  the quota/auth confirmation from §6.3 before large runs.

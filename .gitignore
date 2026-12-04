@@ -14,4 +14,16 @@ Thumbs.db
 # from the public site, so the generated JSON must not be committed.
 data/admin-songs.json
 
-tools/
+# Local-only build script: contains a private source path (D:/Admin/data).
+tools/build-admin-songlist.mjs
+
+# Secrets / local overrides. The example file is safe to commit.
+.env
+.env.*
+!.env.example
+tools/.env
+tools/.env.*
+!tools/.env.example
+
+# Runtime logs from the scheduled daily scan.
+tools/logs/

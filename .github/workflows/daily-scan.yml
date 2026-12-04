@@ -1,0 +1,71 @@
+name: Daily admin catalog scan
+
+# Seed (idempotent) + one rate-limited YouTube scan batch, entirely in GitHub
+# Actions. No Windows machine, no public endpoint, no service-role key in the
+# repository. Review and import stay manual and are never done by this job.
+#
+# Setup:
+#   1. Add repository secrets (Settings -> Secrets and variables -> Actions):
+#        SUPABASE_URL
+#        SUPABASE_SERVICE_ROLE_KEY
+#   2. Commit and push this file to the default branch.
+#   3. Test with Actions -> "Daily admin catalog scan" -> Run workflow.
+#
+# Cron is UTC: 01:00 UTC = 09:00 Philippines (UTC+8). Adjust for your timezone.
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-catalog-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check required secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ]; then
+            echo "::error::Missing repository secret SUPABASE_URL"
+            exit 1
+          fi
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Missing repository secret SUPABASE_SERVICE_ROLE_KEY"
+            exit 1
+          fi
+          echo "Secrets present. (Values are never printed.)"
+
+      - name: Seed + scan one quota-safe batch
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AUTOMATION_ENABLED: 'true'
+        run: node tools/run-daily-scan.mjs
+
+      - name: Keep the run log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-scan-log
+          path: tools/logs/
+          if-no-files-found: ignore
+          retention-days: 14

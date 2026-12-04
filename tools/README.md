@@ -1,0 +1,108 @@
+# Admin Catalog Automation — Command Runbook
+
+Quick reference for the bulk catalog tools. Full design:
+`plan/ADMIN-CATALOG-AUTOMATION-PLAN.md`. Database setup:
+`supabase/README.md`.
+
+## Where to run
+
+Use a terminal on your PC (PowerShell, CMD, or VS Code terminal) — **not** the
+browser console and **not** Supabase's SQL editor.
+
+```powershell
+cd "D:\FOR CODING\REAL\WEBSITE PROJECTS\randelkaraokeplayer.github.io"
+```
+
+The `.env` file in this folder is loaded automatically. You do not need to
+export any variables yourself. Node 18+ is required (v24 recommended).
+
+## One-time setup (already done)
+
+- [x] Ran `supabase/migrations/2026-12-04_admin_catalog_matches.sql`
+- [x] Created `.env` with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`
+- [x] Added the same two values as GitHub repository secrets
+- [x] Pushed `.github/workflows/daily-scan.yml` and `tools/` to `main`
+- [x] Removed the Windows Task Scheduler task (only one scheduler!)
+
+## Daily — nothing to run
+
+GitHub Actions seeds and scans one quota-safe batch every day at **01:00 UTC
+(09:00 PHT)**. You only act when you want to add songs to the songbook.
+
+## Your routine: review → import
+
+```powershell
+# 1. See how many matches are waiting
+node tools/review-admin-catalog-matches.mjs --report
+
+# 2. Inspect the candidates (up to 50 at a time)
+node tools/review-admin-catalog-matches.mjs --list --status needs_review --limit 50
+
+# 3. Decide - approve, reject, or override the video
+node tools/review-admin-catalog-matches.mjs --approve-ids 30,31,32
+node tools/review-admin-catalog-matches.mjs --reject-ids 33
+node tools/review-admin-catalog-matches.mjs --pick 34 --video-id dQw4w9WgXcQ --video-title "TITLE - ARTIST"
+
+# 4. Preview the import, then commit it
+node tools/import-admin-catalog-matches.mjs --all-approved
+node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
+```
+
+You can do this daily, weekly, monthly, or never. Nothing forces an import.
+Skipping it leaves the songbook untouched.
+
+Only rows you explicitly approve are imported. Already-imported rows are never
+imported twice, and duplicates are rechecked at import time.
+
+## Optional commands
+
+```powershell
+# Extra scan batch now (respects the 80/day cap, 2s delay)
+node tools/scan-admin-catalog-matches.mjs
+
+# Preview without searching or writing
+node tools/scan-admin-catalog-matches.mjs --dry-run
+
+# Re-seed staging from the private catalog (idempotent)
+node tools/seed-admin-catalog-matches.mjs
+
+# Same seed + scan cycle as the scheduled job, manually
+node tools/run-daily-scan.mjs
+
+# Reset a failed/no-match row so it can be scanned again
+node tools/review-admin-catalog-matches.mjs --reset-ids 30
+```
+
+## Status meanings
+
+| Status | Meaning |
+|---|---|
+| `pending` | Waiting to be scanned |
+| `needs_review` | Candidate found — needs your decision |
+| `no_match` | Search ran, nothing acceptable (30-day cooldown) |
+| `duplicate_songbook` | Already in the official songbook — no search/import |
+| `skipped` | You rejected it |
+| `approved` | Your approval; waiting for import |
+| `imported` | Now an official songbook row |
+| `error` | Failed; will retry with backoff |
+
+## Scheduler management
+
+```powershell
+# GitHub: edit .github/workflows/daily-scan.yml, then commit + push.
+# Test manually: GitHub -> Actions -> Daily admin catalog scan -> Run workflow.
+
+# Windows alternative (only one scheduler at a time!)
+powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1"
+powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1" -At "16:00"
+powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1" -Unregister
+```
+
+## Safety reminders
+
+- `AUTOMATION_ENABLED=false` in `.env` kills the scan without touching data.
+- `CATALOG_DAILY_LIMIT=80` keeps usage under the YouTube quota (resets at
+  midnight Pacific Time).
+- The scheduled job **never imports**. Only the `--commit` import command
+  writes to `karaoke_search_cache`.
+- Never put a service-role key in a browser file or commit `.env`.
