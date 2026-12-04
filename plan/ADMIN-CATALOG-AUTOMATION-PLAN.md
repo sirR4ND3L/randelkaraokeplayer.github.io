@@ -609,6 +609,11 @@ node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
   per-row transitions; `CATALOG_ACTOR_USER_ID` attributes CLI actions.
 - **catalog_key separator**: U+001F (unit separator), not the `\u0000` sketched
   in §5.1 — PostgreSQL `text` cannot store NUL bytes.
+- **Re-seed safety**: a routine seed only updates `pending`/`error` rows (and
+  inserts new ones). Completed or human-decided rows (`imported`, `approved`,
+  `needs_review`, `skipped`, `duplicate_songbook`) are left untouched, so a
+  daily re-seed can never flip an imported row back to `duplicate_songbook`.
+  `--force-reseed` is the only way to reset them.
 - **Triggering**: the seed/scan cycle can be scheduled with Windows Task
   Scheduler (`tools/schedule-daily-scan.ps1`) or, preferably, with GitHub
   Actions (`.github/workflows/daily-scan.yml`) so no Windows machine is

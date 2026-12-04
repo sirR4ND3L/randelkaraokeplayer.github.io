@@ -138,6 +138,21 @@ async function main() {
   for (const row of catalog.rows) {
     const present = existing.get(row.catalog_key);
     const duplicate = songbookByQuery.get(row.search_query) ?? null;
+    if (duplicate) duplicateInSongbook += 1;
+
+    // A completed or human-decided row must never be rewritten by a routine
+    // re-seed - otherwise an imported row would be flipped back to
+    // duplicate_songbook simply because its own song now exists in the book.
+    // Only pending/error rows (and new rows) get duplicate status applied.
+    if (
+      present &&
+      !forceReseed &&
+      present.status !== 'pending' &&
+      present.status !== 'error'
+    ) {
+      unchanged += 1;
+      continue;
+    }
 
     if (duplicate) {
       row.status = 'duplicate_songbook';
@@ -145,7 +160,6 @@ async function main() {
       row.existing_video_id = duplicate.video_id ?? null;
       row.error_text = null;
       row.next_retry_at = null;
-      duplicateInSongbook += 1;
     }
 
     if (!present) {
@@ -158,11 +172,9 @@ async function main() {
       present.catalog_title !== row.catalog_title ||
       present.catalog_artist !== row.catalog_artist ||
       present.search_query !== row.search_query;
-    const retryable = present.status === 'pending' || present.status === 'error';
-    const needsDuplicateUpdate = Boolean(duplicate) && present.status !== 'duplicate_songbook';
 
-    if (!forceReseed && !metadataChanged && !retryable && !needsDuplicateUpdate) {
-      unchanged += 1; // completed row: never clobber review/import state
+    if (!forceReseed && !metadataChanged && !duplicate) {
+      unchanged += 1;
       continue;
     }
 
