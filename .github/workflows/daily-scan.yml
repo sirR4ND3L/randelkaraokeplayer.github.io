@@ -59,6 +59,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AUTOMATION_ENABLED: 'true'
+          CATALOG_BATCH_SIZE: '60'
+          CATALOG_DAILY_LIMIT: '60'
         run: node tools/run-daily-scan.mjs
 
       - name: Keep the run log

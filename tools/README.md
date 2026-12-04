@@ -57,7 +57,7 @@ imported twice, and duplicates are rechecked at import time.
 ## Optional commands
 
 ```powershell
-# Extra scan batch now (respects the 80/day cap, 2s delay)
+# Extra scan batch now (respects the 60/day cap, 2s delay)
 node tools/scan-admin-catalog-matches.mjs
 
 # Preview without searching or writing
@@ -101,8 +101,9 @@ powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1" -Unregi
 ## Safety reminders
 
 - `AUTOMATION_ENABLED=false` in `.env` kills the scan without touching data.
-- `CATALOG_DAILY_LIMIT=80` keeps usage under the YouTube quota (resets at
-  midnight Pacific Time).
+- `CATALOG_DAILY_LIMIT=60` and `CATALOG_BATCH_SIZE=60` leave 20 searches of
+  headroom under the YouTube quota (resets at midnight Pacific Time). The
+  GitHub workflow sets the same values.
 - The scheduled job **never imports**. Only the `--commit` import command
   writes to `karaoke_search_cache`.
 - Never put a service-role key in a browser file or commit `.env`.

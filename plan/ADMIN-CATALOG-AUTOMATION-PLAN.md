@@ -609,6 +609,9 @@ node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
   per-row transitions; `CATALOG_ACTOR_USER_ID` attributes CLI actions.
 - **catalog_key separator**: U+001F (unit separator), not the `\u0000` sketched
   in §5.1 — PostgreSQL `text` cannot store NUL bytes.
+- **Configured throughput**: `CATALOG_BATCH_SIZE=60` and
+  `CATALOG_DAILY_LIMIT=60` (in both the local `.env` and the GitHub workflow),
+  leaving 20 searches/day of headroom under the ~100/day quota.
 - **Re-seed safety**: a routine seed only updates `pending`/`error` rows (and
   inserts new ones). Completed or human-decided rows (`imported`, `approved`,
   `needs_review`, `skipped`, `duplicate_songbook`) are left untouched, so a

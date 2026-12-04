@@ -117,7 +117,7 @@ node tools/seed-admin-catalog-matches.mjs
 
 # 2. Search YouTube in small, resumable batches (staging only)
 node tools/scan-admin-catalog-matches.mjs --dry-run
-node tools/scan-admin-catalog-matches.mjs            # default: 25 rows, 2s delay
+node tools/scan-admin-catalog-matches.mjs            # configured: 60 rows, 2s delay
 
 # 3. Human review - every match needs review by default
 node tools/review-admin-catalog-matches.mjs --report
@@ -134,9 +134,10 @@ node tools/import-admin-catalog-matches.mjs --all-approved --commit --yes
 Safety defaults (override in `.env`):
 
 - `AUTOMATION_ENABLED=false` kills the scan without touching any data.
-- `CATALOG_DAILY_LIMIT=80`, `CATALOG_BATCH_SIZE=25`, `CATALOG_DELAY_MS=2000`
-  keep usage under the usual 10,000-unit YouTube quota (~100 searches/day,
-  resetting at midnight Pacific Time).
+- `CATALOG_DAILY_LIMIT=60`, `CATALOG_BATCH_SIZE=60`, `CATALOG_DELAY_MS=2000`
+  leave 20 searches of headroom under the usual 10,000-unit YouTube quota
+  (~100 searches/day, resetting at midnight Pacific Time). The same values are
+  set in `.github/workflows/daily-scan.yml` for the scheduled run.
 - `CATALOG_AUTO_APPROVE=false`: matches land in `needs_review`; nothing is
   imported until a human approves it.
 - Duplicates are checked before searching and again immediately before import,
