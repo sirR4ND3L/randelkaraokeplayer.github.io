@@ -22,12 +22,19 @@ export any variables yourself. Node 18+ is required (v24 recommended).
 - [x] Created `.env` with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`
 - [x] Added the same two values as GitHub repository secrets
 - [x] Pushed `.github/workflows/daily-scan.yml` and `tools/` to `main`
+- [x] Enabled GitHub **Workflow permissions → Read and write** (for heartbeat)
+- [x] Verified `.github/workflows/heartbeat.yml` runs and commits successfully
 - [x] Removed the Windows Task Scheduler task (only one scheduler!)
+
+> The heartbeat bot commits `.github/heartbeat.txt` once a month, so your local
+> clone will periodically be behind. Run `git pull` before making local commits.
 
 ## Daily — nothing to run
 
-GitHub Actions seeds and scans one quota-safe batch every day at **01:00 UTC
-(09:00 PHT)**. You only act when you want to add songs to the songbook.
+GitHub Actions seeds and scans **up to 60 songs** every day at **01:00 UTC
+(09:00 PHT)**, with 2 seconds between searches and a 60-search/day cap
+(20 searches of headroom under the usual quota). You only act when you want to
+add songs to the songbook.
 
 ## Your routine: review → import
 
@@ -89,13 +96,18 @@ node tools/review-admin-catalog-matches.mjs --reset-ids 30
 ## Scheduler management
 
 ```powershell
+# Sync local repo after the monthly bot commit:
+git pull
+
 # GitHub: edit .github/workflows/daily-scan.yml, then commit + push.
 # Test manually: GitHub -> Actions -> Daily admin catalog scan -> Run workflow.
-# Heartbeat: .github/workflows/heartbeat.yml commits a timestamp monthly so
-# GitHub does not disable the daily schedule after 60 days of inactivity.
-# One-time: Settings -> Actions -> General -> Workflow permissions -> Read and write.
+# Heartbeat: .github/workflows/heartbeat.yml runs on the 1st of each month and
+# commits .github/heartbeat.txt so GitHub does not disable the daily schedule
+# after 60 days of inactivity. Already verified working. If it ever fails,
+# check Settings -> Actions -> General -> Workflow permissions = Read and write.
 
-# Windows alternative (only one scheduler at a time!)
+# Windows alternative - NOT CURRENTLY IN USE (task was unregistered).
+# Use only one scheduler at a time. Re-register only if GitHub is unavailable:
 powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1"
 powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1" -At "16:00"
 powershell -ExecutionPolicy Bypass -File "tools\schedule-daily-scan.ps1" -Unregister
