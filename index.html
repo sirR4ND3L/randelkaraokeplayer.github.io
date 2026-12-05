@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Randel Karaoke Player</title>
+    <title>RCC Karaoke</title>
     <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
@@ -13,28 +13,28 @@
     <link rel="canonical" href="https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/">
     
     <!-- Primary SEO Metadata -->
-    <meta name="description" content="Randel Karaoke Player - A beautiful, interactive, and responsive web-based karaoke player using YouTube. Enjoy singing your favorite songs with real-time scoring.">
+    <meta name="description" content="RCC Karaoke - An interactive web-based karaoke player using YouTube, with real-time scoring, song queuing, and a phone remote.">
     <meta name="author" content="Randel Chris Castro">
     <meta name="robots" content="index, follow">
     
     <!-- Open Graph / Facebook / Discord -->
-    <meta property="og:site_name" content="Randel Karaoke Player">
+    <meta property="og:site_name" content="RCC Karaoke">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/">
-    <meta property="og:title" content="Randel Karaoke Player">
-    <meta property="og:description" content="Randel Karaoke Player - A beautiful, interactive, and responsive web-based karaoke player using YouTube. Enjoy singing your favorite songs with real-time scoring.">
+    <meta property="og:title" content="RCC Karaoke">
+    <meta property="og:description" content="RCC Karaoke - An interactive web-based karaoke player using YouTube, with real-time scoring, song queuing, and a phone remote.">
     <meta property="og:image" content="https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/images/icon-image.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="675">
-    <meta property="og:image:alt" content="Randel Karaoke Player - Next Gen Karaoke Experience">
+    <meta property="og:image:alt" content="RCC Karaoke">
     <meta property="og:locale" content="en_US">
 
     <!-- Twitter / X Meta Tags -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Randel Karaoke Player">
-    <meta name="twitter:description" content="Randel Karaoke Player - A beautiful, interactive, and responsive web-based karaoke player using YouTube. Enjoy singing your favorite songs with real-time scoring.">
+    <meta name="twitter:title" content="RCC Karaoke">
+    <meta name="twitter:description" content="RCC Karaoke - An interactive web-based karaoke player using YouTube, with real-time scoring, song queuing, and a phone remote.">
     <meta name="twitter:image" content="https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/images/icon-image.png">
-    <meta name="twitter:image:alt" content="Randel Karaoke Player - Next Gen Karaoke Experience">
+    <meta name="twitter:image:alt" content="RCC Karaoke">
 
     <!-- Assets & Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,7 +42,7 @@
     <!-- ?v= cache-buster: bump this number whenever style.css changes, otherwise a
          browser (or GitHub Pages) keeps serving the old stylesheet and silently
          ignores layout fixes. Keep it in step with the ?v on app.js below. -->
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=20">
     <link rel="manifest" href="manifest-player.json">
     <meta name="theme-color" content="#030303">
     <!-- RawGit was sunset and only works because it redirects to jsDelivr;
@@ -64,14 +64,14 @@
           "@type": "WebSite",
           "@id": "https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/#website",
           "url": "https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/",
-          "name": "Randel Karaoke Player",
+          "name": "RCC Karaoke",
           "inLanguage": "en"
         },
         {
           "@type": "WebApplication",
           "@id": "https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/#app",
-          "name": "Randel Karaoke Player",
-          "alternateName": "Randel Karaoke",
+          "name": "RCC Karaoke",
+          "alternateName": "RCC Karaoke Player",
           "url": "https://sirr4nd3l.github.io/randelkaraokeplayer.github.io/",
           "description": "An interactive, online karaoke player built on top of the YouTube API featuring real-time pitch scoring, premium glassmorphism visuals, and an automated audio visualizer.",
           "applicationCategory": "MultimediaApplication",
@@ -115,13 +115,8 @@
         <!-- Legit fallback for crawlers that do not run JS. Not hidden text:
              noscript content is only rendered when scripting is off, which is
              exactly the case this describes. -->
-        <h1>Randel Karaoke Player</h1>
-        <p>
-            A next-generation, interactive, and responsive web-based karaoke system powered by
-            YouTube. It offers real-time scoring, song queuing, and an easy-to-use search interface
-            designed for a seamless home or event karaoke experience. Please enable JavaScript to use
-            the player.
-        </p>
+        <h1>RCC Karaoke</h1>
+        <p>Enable JavaScript to use the karaoke player.</p>
     </noscript>
 
     <div class="bg-blobs">
@@ -155,10 +150,30 @@
                     </div>
                 </div>
 
-                <!-- Embedded songbook, top-left of the stage. The songs render
+                <!-- Reserved songs, top-left corner. R, the count badge, colon,
+                     and number chips share the first row; the song that plays
+                     next stays on the row underneath. -->
+                <div id="queueOverlay" class="stage-overlay stage-overlay--tl glass-panel">
+                    <div class="queue-top-row">
+                        <div class="queue-head">
+                            <span class="queue-head-label" title="Reserved songs" aria-label="Reserved songs">R</span>
+                            <span id="queueCountBadge" class="queue-count-badge" aria-live="polite">0</span>
+                            <span class="queue-head-colon" aria-hidden="true">:</span>
+                        </div>
+                        <div id="queueList" class="queue-strip" role="list" aria-label="Reserved song numbers"></div>
+                    </div>
+                    <div id="queueNextRow" class="queue-next">
+                        <span class="queue-next-label">NEXT</span>
+                        <span id="queueNextTitle" class="queue-next-title">Nothing queued</span>
+                        <span id="queueNextSep" class="queue-next-sep" aria-hidden="true" hidden> - </span>
+                        <span id="queueNextArtist" class="queue-next-artist" hidden></span>
+                    </div>
+                </div>
+
+                <!-- Embedded songbook, top-right of the stage. The songs render
                      here, and the 🎵 button in the transport strip (#openSBBtn)
                      toggles the panel instead of opening a separate tab. -->
-                <div class="stage-left-rail">
+                <div class="stage-right-rail">
                     <section id="songbookPanel" class="songbook-panel is-open" aria-label="Songbook">
                         <div class="songbook-panel-head">
                             <span class="songbook-panel-title">
@@ -175,19 +190,6 @@
                         <p id="songbookStatus" class="songbook-panel-status">Loading songs…</p>
                         <div id="songbookList" class="songbook-panel-list" role="list"></div>
                     </section>
-                </div>
-
-                <!-- Queue, bottom-left corner. -->
-                <div id="queueOverlay" class="stage-overlay stage-overlay--bl glass-panel">
-                    <div class="queue-head">
-                        <span class="queue-head-label">Up Next</span>
-                        <span id="queueCountBadge" class="queue-count-badge" aria-live="polite">0</span>
-                    </div>
-                    <div id="queueList" class="queue-strip" role="list" aria-label="Song queue"></div>
-                    <div id="queueNextRow" class="queue-next">
-                        <span class="queue-next-label">Next</span>
-                        <span id="queueNextTitle" class="queue-next-title">Queue is empty</span>
-                    </div>
                 </div>
 
                 <!-- Remote-control QR, bottom-right corner. -->
@@ -210,13 +212,15 @@
 
                 <div id="playerPlaceholder" class="player-placeholder">
                     <div class="welcome-content">
-                        <div class="mic-icon" aria-hidden="true">🎙️</div>
-                        <h1 class="visible-title">Randel Karaoke Player</h1>
-                        <p style="color: var(--text-secondary)">Next Gen Karaoke Experience</p>
-                        <p class="welcome-blurb">
-                            A next-generation, responsive web-based karaoke system powered by YouTube,
-                            with real-time scoring, song queuing, and a phone remote for guests.
-                        </p>
+                        <!-- Six-slot number display, like remote.html's Number Search.
+                             Typing a code previews its title in the heading; Enter
+                             sends the song to the player. -->
+                        <input id="stageNumberInput" class="stage-number-input" type="text"
+                            inputmode="numeric" pattern="[0-9]*" placeholder="000000"
+                            aria-label="Play a song by number" aria-describedby="stageNumberHint"
+                            autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                        <h1 id="welcomeTitle" class="visible-title">RCC Karaoke</h1>
+                        <p id="stageNumberHint" class="stage-number-hint">Type a song number anywhere, then press Enter to play</p>
                     </div>
                 </div>
 
@@ -279,12 +283,19 @@
                     <button id="openSBBtn" class="stage-btn" onclick="openSongBook()" aria-label="Show or hide the songbook" aria-pressed="true" aria-controls="songbookPanel">
                         <span class="icon" aria-hidden="true">🎵</span>
                     </button>
+                    <!-- Collapses the strip down to this one button, leaving a way
+                         to bring the controls back without a keyboard. -->
+                    <button id="controlsToggleBtn" class="stage-btn stage-btn--controls-toggle" type="button"
+                        onclick="toggleStageControls()" aria-label="Hide controls" aria-keyshortcuts="H"
+                        aria-pressed="true" aria-controls="stageControls" title="Hide or show controls">
+                        <span class="icon" aria-hidden="true">👁️</span>
+                    </button>
                 </div>
             </div>
 
         </div>
     </div>
 
-    <script src="app.js?v=16" defer></script>
+    <script src="app.js?v=20" defer></script>
 </body>
 </html>

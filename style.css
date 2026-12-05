@@ -37,9 +37,14 @@
     --overlay-radius: 16px;
     --overlay-bg: rgba(0, 0, 0, 0.55);
     --overlay-max-w: 46%;
-    /* Wide screens keep the queue clear of the centred transport bar. Portrait
-       media queries replace this with the available overlay width. */
-    --queue-max-w: min(46%, calc(50vw - 170px));
+    /* The queue now lives at the TOP-left, beside the top-right songbook and
+       below the centred dynamic island. Both panels share the same cap so they
+       cannot swallow the island on wide screens or each other on phones. */
+    --queue-max-w: min(340px, calc(50vw - (1.5 * var(--overlay-gap))));
+    --right-panel-w: min(340px, calc(50vw - (1.5 * var(--overlay-gap))));
+    /* Below 1240px there is no room beside the island, so both top panels drop
+       just under it (see the media query near the rail styles). */
+    --top-panel-offset: 0px;
 
     --ctl-size: 38px;
     --ctl-gap: 7px;
@@ -233,6 +238,16 @@ body {
     gap: 10px;
 }
 
+/* While a number is being typed during a song, the island becomes a little
+   six-slot display instead of the now-playing title. */
+.dynamic-island.is-number-entry h2 {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+}
+
 .dynamic-island.active {
     padding: 14px 32px;
     background: #000;
@@ -410,14 +425,50 @@ iframe {
     max-width: 34rem;
 }
 
-/* Descriptive copy under the welcome title. Real, visible page text (it used to
-   be a display:none keyword block); kept small so the stage still reads as a
-   player rather than a document. */
-.welcome-blurb {
-    margin: 14px auto 0;
-    max-width: 30rem;
-    font-size: clamp(0.85rem, 1.6vw, 1rem);
-    line-height: 1.55;
+/* Six-slot number display above the title, mirroring remote.html's Number
+   Search: monospace digits, padded with leading zeros, bright idle placeholder. */
+/* Borderless, transparent, caret-free: the digits read as plain stage text. */
+.stage-number-input {
+    width: min(320px, 82vw);
+    height: 62px;
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-primary);
+    caret-color: transparent;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(26px, 8vw, 36px);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+    text-align: center;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.stage-number-input::placeholder {
+    color: var(--text-primary);
+    opacity: 0.85;
+}
+
+/* No selection highlight either: the display should never look like an
+   ordinary text field. */
+.stage-number-input::selection {
+    background: transparent;
+}
+
+/* No focus ring: the caret alone signals that the field is active. */
+.stage-number-input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.stage-number-hint {
+    margin: 10px 0 0;
+    font-size: 11px;
     color: var(--text-secondary);
 }
 
@@ -430,12 +481,6 @@ iframe {
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-}
-
-.mic-icon {
-    font-size: 60px;
-    margin-bottom: 20px;
-    filter: drop-shadow(0 0 30px rgba(0, 122, 255, 0.5));
 }
 
 /* Recovery prompt. Sits above the player/bgv/placeholder but below the score
@@ -659,24 +704,24 @@ input[type=range] {
 }
 
 /* =========================================================================
-   LEFT RAIL — embedded songbook (top-left).
+   RIGHT RAIL — embedded songbook (top-right).
    The songbook is part of the player now: it renders verified songs in-page,
    and the 🎵 button in the control strip (#openSBBtn) toggles this panel
    instead of opening songbook.html in a separate tab.
    ========================================================================= */
-.stage-left-rail {
+.stage-right-rail {
     position: absolute;
     z-index: 10;
-    top: var(--overlay-gap);
-    left: var(--overlay-gap);
+    top: calc(var(--overlay-gap) + var(--top-panel-offset));
+    right: var(--overlay-gap);
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: min(340px, calc(100vw - (2 * var(--overlay-gap))));
+    width: var(--right-panel-w);
 }
 
-/* The panel itself. It is capped so it never reaches the queue in the
-   bottom-left corner, and its song list scrolls independently. */
+/* The panel itself. It is capped so it never reaches the QR plate in the
+   bottom-right corner, and its song list scrolls independently. */
 .songbook-panel {
     display: flex;
     flex-direction: column;
@@ -909,34 +954,23 @@ input[type=range] {
     }
 }
 
-/* The pill would sit under a notch/status bar without this. */
+/* The panels would sit under a notch/status bar without this. */
 @supports (padding: max(0px)) {
-    .stage-left-rail {
-        top: max(var(--overlay-gap), env(safe-area-inset-top, 0px));
-        left: max(var(--overlay-gap), env(safe-area-inset-left, 0px));
+    .stage-right-rail {
+        top: calc(max(var(--overlay-gap), env(safe-area-inset-top, 0px)) + var(--top-panel-offset));
+        right: max(var(--overlay-gap), env(safe-area-inset-right, 0px));
     }
 }
 
-/* Narrow/tablet widths: drop the rail below the centred dynamic island so the
-   two never overlap, and let the list use the full width on phones. */
-@media (max-width: 860px) {
-    .stage-left-rail {
-        top: calc(var(--overlay-gap) + 48px);
-    }
-}
-
-@supports (padding: max(0px)) {
-    @media (max-width: 860px) {
-        .stage-left-rail {
-            top: calc(max(var(--overlay-gap), env(safe-area-inset-top, 0px)) + 48px);
-        }
+/* Below 1240px there is no horizontal room for two panels beside the centred
+   dynamic island, so both top panels drop just below it. */
+@media (max-width: 1240px) {
+    :root {
+        --top-panel-offset: 48px;
     }
 }
 
 @media (max-width: 600px) {
-    .stage-left-rail {
-        width: calc(100vw - (2 * var(--overlay-gap)));
-    }
     .songbook-panel {
         max-height: 40vh;
         max-height: min(40vh, 360px);
@@ -951,11 +985,10 @@ input[type=range] {
     .songbook-panel { max-height: 30vh; }
 }
 
-/* Landscape phones have almost no vertical room; keep the songbook narrow and
-   short so the queue in the bottom-left corner still has room beneath it. */
+/* Landscape phones have almost no vertical room; keep the songbook short so it
+   cannot reach the QR plate below it. */
 @media (max-height: 600px) and (orientation: landscape) {
     .songbook-panel {
-        width: min(320px, 52vw);
         max-height: 34vh;
     }
     /* Tighten the chrome so more than one song row is visible. */
@@ -964,7 +997,7 @@ input[type=range] {
 }
 
 /* =========================================================================
-   STAGE OVERLAYS — queue (bottom-left) and QR (bottom-right), inside the
+   STAGE OVERLAYS — queue (top-left) and QR (bottom-right), inside the
    video. z-index 10 sits above the player surface (1) and the placeholder (2),
    but below the play gate (90) and the score overlay (100), so the score
    screen is never contaminated by queue chips.
@@ -1001,13 +1034,13 @@ input[type=range] {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
-/* Bottom-left: the queue strip. On wide screens leave room for the centred
-   transport bar; narrower layouts lift it above the bar (see below). */
-.stage-overlay--bl {
-    bottom: var(--overlay-bottom);
+/* Top-left: the reserved-song strip. Shares the top panel cap/offset with the
+   songbook so the two corners never collide with the centred dynamic island. */
+.stage-overlay--tl {
+    top: calc(var(--overlay-gap) + var(--top-panel-offset));
     left: var(--overlay-gap);
     /* Stretch the strip/next row to the panel width so a long queue scrolls
-       inside its own glass plate instead of spilling under the controls or QR. */
+       inside its own glass plate instead of spilling towards the island. */
     align-items: stretch;
     max-width: var(--queue-max-w);
 }
@@ -1019,19 +1052,17 @@ input[type=range] {
     align-items: flex-end;
 }
 
-/* Portrait screens cannot fit the queue and QR beside the centred transport
-   bar, so lift both above it. The offsets leave the bar's height plus a gap. */
+/* Portrait screens cannot fit the QR beside the centred transport bar, so lift
+   just the QR above it. The queue now lives at the top and needs no lift. */
 @media (max-width: 900px) and (orientation: portrait) {
     :root {
         --overlay-bottom: 80px;
-        --queue-max-w: var(--overlay-max-w);
     }
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
     :root {
         --overlay-bottom: 96px;
-        --queue-max-w: 42vw;
     }
 }
 
@@ -1041,13 +1072,12 @@ input[type=range] {
     :root { --overlay-bottom-qr: 90px; }
 }
 
-/* Transport controls: bottom-center INSIDE the stage. */
+/* Transport controls: bottom-left INSIDE the stage. */
 .stage-controls {
     position: absolute;
     z-index: 11;
-    left: 50%;
+    left: var(--overlay-gap);
     bottom: 15px;
-    transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: var(--ctl-gap);
@@ -1059,6 +1089,22 @@ input[type=range] {
     border: 1px solid var(--glass-border);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
     transition: var(--transition-fast);
+}
+
+/* Collapsed state: the bar shrinks to the single toggle button, so the host
+   always has a visible way to bring the controls back. */
+.stage-controls.controls-collapsed {
+    padding: 4px;
+    gap: 0;
+}
+
+.stage-controls.controls-collapsed .stage-btn:not(.stage-btn--controls-toggle) {
+    display: none;
+}
+
+.stage-controls.controls-collapsed .stage-btn--controls-toggle {
+    border-color: var(--accent-color);
+    background: rgba(0, 122, 255, 0.22);
 }
 
 /* Individually small, but the hit area stays at a comfortable touch size
@@ -1171,12 +1217,13 @@ input[type=range] {
     border-color: rgba(0, 255, 204, 0.22);
 }
 
+/* Sits directly above the bottom-left transport strip. */
 .mic-panel {
     position: absolute;
     z-index: 16;
-    left: 50%;
+    left: var(--overlay-gap);
     bottom: 76px;
-    width: min(300px, calc(100% - 32px));
+    width: min(300px, calc(100% - (2 * var(--overlay-gap))));
     padding: 14px 16px 12px;
     border-radius: 18px;
     background: rgba(10, 12, 18, 0.92);
@@ -1187,7 +1234,7 @@ input[type=range] {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateX(-50%) translateY(8px);
+    transform: translateY(8px);
     transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s;
 }
 
@@ -1195,7 +1242,7 @@ input[type=range] {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
 }
 
 .mic-panel-head {
@@ -1305,6 +1352,26 @@ input[type=range] {
     transform: scale(0.94);
 }
 
+/* First row: R, count, colon, then the reserved-number chips on the same
+   line. The strip gets the remaining width and scrolls horizontally when
+   there are too many chips to fit beside the head. */
+.queue-top-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+
+.queue-top-row .queue-head {
+    flex: 0 0 auto;
+}
+
+.queue-top-row .queue-strip {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 /* Queue head + count badge */
 .queue-head {
     display: flex;
@@ -1312,12 +1379,28 @@ input[type=range] {
     gap: 6px;
 }
 
+/* R = reserved. A small boxed badge keeps the glyph readable next to the
+   count badge, while the aria-label on the element spells it out for AT. */
 .queue-head-label {
-    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.queue-head-colon {
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
 }
 
 .queue-count-badge {
@@ -1434,6 +1517,27 @@ input[type=range] {
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+}
+
+.queue-next-sep {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--text-tertiary);
+}
+
+.queue-next-artist {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+/* Author CSS display would otherwise override the browser's [hidden] rule. */
+.queue-next-sep[hidden],
+.queue-next-artist[hidden] {
+    display: none;
 }
 
 /* Flashes when a reservation arrives from the phone. */
@@ -1718,10 +1822,11 @@ input[type=range] {
     .welcome-content h1 {
         font-size: 24px !important;
     }
-    .mic-icon {
-        font-size: 40px !important;
-        margin-bottom: 10px !important;
+    .stage-number-input {
+        height: 52px;
+        margin-bottom: 8px;
     }
+    .stage-number-hint { display: none; }
 
     /* COMPACT OVERLAYS: Prevent overflow in widescreen mode */
     .score-overlay {
@@ -2339,8 +2444,8 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
     }
 }
 
-/* Landscape phones have almost no vertical room, so the bottom overlays size
-   to their content and the QR shrinks first. */
+/* Landscape phones have almost no vertical room, so the overlays size to their
+   content and the QR shrinks first. */
 @media (max-height: 600px) and (orientation: landscape) {
     :root {
         --qr-size: 96px;
@@ -2351,7 +2456,7 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
     }
     /* Bottom overlays are positioned independently, so they can size to their
        content instead of being clipped by a viewport-height cap. */
-    .stage-overlay--bl,
+    .stage-overlay--tl,
     .stage-overlay--br {
         max-height: none;
     }
@@ -2360,24 +2465,32 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
     }
 }
 
-/* Safe areas: a notched phone must never clip the queue or the QR plate.
+/* Safe areas: a notched phone must never clip the top panels or the QR plate.
    env() carries an explicit fallback so these declarations stay valid even in a
    browser that parses env() but not the inset variables. */
 @supports (padding: max(0px)) {
-    /* A landscape notch eats into the queue's usable width as well as its
-       position; shrink the cap by the inset so the controls stay clear. */
+    /* A landscape notch eats into the top panels' usable width, so shrink the
+       shared cap by the inset. */
     @media (orientation: landscape) {
         :root {
-            --queue-max-w: min(46%, calc(50vw - 170px - env(safe-area-inset-left, 0px)));
+            --queue-max-w: min(340px, calc(50vw - (1.5 * var(--overlay-gap)) - env(safe-area-inset-left, 0px)));
+            --right-panel-w: min(340px, calc(50vw - (1.5 * var(--overlay-gap)) - env(safe-area-inset-right, 0px)));
         }
     }
-    .stage-overlay--bl {
-        bottom: max(var(--overlay-bottom), env(safe-area-inset-bottom, 0px));
+    .stage-overlay--tl {
+        top: calc(max(var(--overlay-gap), env(safe-area-inset-top, 0px)) + var(--top-panel-offset));
         left: max(var(--overlay-gap), env(safe-area-inset-left, 0px));
     }
     .stage-overlay--br {
         bottom: max(var(--overlay-bottom-qr), env(safe-area-inset-bottom, 0px));
         right: max(var(--overlay-gap), env(safe-area-inset-right, 0px));
+    }
+    .stage-controls {
+        left: max(var(--overlay-gap), env(safe-area-inset-left, 0px));
+        bottom: max(15px, env(safe-area-inset-bottom, 0px));
+    }
+    .mic-panel {
+        left: max(var(--overlay-gap), env(safe-area-inset-left, 0px));
     }
 }
 
@@ -2387,7 +2500,6 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
         --ctl-size: 34px;
         --ctl-gap: 5px;
     }
-    .stage-controls { bottom: 38px; }
     .stage-btn .icon { font-size: 13px; }
 }
 
@@ -2396,7 +2508,6 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
         --ctl-size: 30px;
         --ctl-gap: 4px;
     }
-    .stage-controls { bottom: 32px; }
     .stage-btn {
         min-width: 34px;
         min-height: 34px;
@@ -2410,5 +2521,4 @@ body.admin-page .admin-maintenance button { margin: 10px 0; }
         --ctl-size: 30px;
         --ctl-gap: 4px;
     }
-    .stage-controls { bottom: 30px; }
 }

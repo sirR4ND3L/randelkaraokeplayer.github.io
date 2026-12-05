@@ -1,4 +1,4 @@
-# 🎤Randel Karaoke Player - Next-Gen Karaoke Experience
+# 🎤 RCC Karaoke
 
 A premium, modern web-based Karaoke player designed with a sleek **Glassmorphism** aesthetic and an **Apple-style Dynamic Island** interface. Built for a seamless "Karaoke Box" experience directly in your browser.
 
@@ -29,7 +29,7 @@ Pitch is detected by **normalized autocorrelation** over the vocal range (70–1
 Capture uses browser auto-gain disabled (no pumping between phrases), echo cancellation on (ignores the backing track from the speakers), and a 70Hz high-pass filter ahead of the analyser to remove rumble and HVAC hum. The signal chain is `source → high-pass → gain → analyser` and is never routed to the speakers, so there is no feedback. Sensitivity (0.5×–2.5×, default 1.0×) is saved in `localStorage`; open the 🎚️ button next to the mic to adjust it while the mic is on.
 
 - **🎉 Custom Score Sounds:** Plays celebration or feedback sounds (`scoreSound.mp3`) when a song ends.
-- **📋 Smart Queue System:** Add and manage songs with a beautiful "Up Next" card interface. The queue seamlessly auto-plays the next song the moment your score sound finishes.
+- **📋 Smart Queue System:** Reserved songs appear in a top-left card (`R` count, 6-digit numbers, and `NEXT: title - artist`) with a top-right songbook for adding more. The queue seamlessly auto-plays the next song the moment your score sound finishes.
 - **🔍 Robust Search:** Integrated YouTube search through the backend proxy, with a Supabase-backed cache in front of it and a relevance filter that rejects off-target results. The same cache-first flow is available in the admin console (`manage.html`): search YouTube, save the result to Supabase, and it is instantly playable by title from the remote.
 - **🔢 6-Digit Song Numbers:** Every song carries a unique auto-generated 6-digit number (`song_number`, from a Postgres sequence) that replaces the internal database id as the public "songbook number". Numbers are generated for new songs in every path (manual add, YouTube cache, public submissions) and can never collide.
 - **👑 Admin Console with Public Access:** `manage.html` has a real admin login (Supabase Auth). Admins can edit, verify, delete and run maintenance; signed-out guests can still search YouTube and add songs, which are saved as "pending review" and published once an admin verifies them.
@@ -42,10 +42,13 @@ Capture uses browser auto-gain disabled (no pumping between phrases), echo cance
   - `B` - Skip to the next queued song
   - `M` - Toggle Microphone
   - `Q` - Show/Hide the QR code
+  - `H` - Show/Hide the control strip (there is also an on-stage 👁️ button)
   - `F` - Fullscreen
 
-  Song search lives on the phone remote, so the player itself no longer has
-  `Enter` / `Shift + Enter` shortcuts.
+  The idle stage also has a six-slot song number display: type a songbook number
+  (no need to click the field first), preview its title, then press `Enter` to
+  play it. Digit keys click like the phone remote's keypad. Full song search
+  lives on the phone remote.
 
 ## 🚀 Getting Started
 

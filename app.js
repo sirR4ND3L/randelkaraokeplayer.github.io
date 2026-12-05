@@ -1,5 +1,5 @@
 /**
- * Randel Karaoke Player - Next-Gen karaoke Experience
+ * RCC Karaoke - interactive karaoke player
  */
 
 // --- Keyboard shortcuts ---
@@ -12,6 +12,7 @@ const SHORTCUTS = {
     b: { label: 'Skip',       action: () => KaraokeApp.playNextInQueue() },
     m: { label: 'Mic',        action: () => KaraokeApp.toggleVisualizer() },
     q: { label: 'QR',         action: () => KaraokeApp.toggleQR() },
+    h: { label: 'Controls',   action: () => KaraokeApp.toggleStageControls() },
     f: { label: 'Fullscreen', action: () => KaraokeApp.toggleFullscreen() },
     // Hidden admin shortcut: not advertised in the UI, but useful for the
     // operator. Ignored while typing in a form field, like every other key.
@@ -26,7 +27,7 @@ const KaraokeApp = {
     // --- 1. Configuration & Constants ---
     // Stores API keys, endpoints, and asset paths used throughout the app.
     CONFIG: {
-        APP_TITLE: "Randel Karaoke Player",
+        APP_TITLE: "RCC Karaoke",
         YOUTUBE_SEARCH_ENDPOINT: "https://karaoke-backend-topaz.vercel.app/api/youtube-search",
         CACHE_ENDPOINT: "https://karaoke-backend-topaz.vercel.app/api/karaoke-cache",
         SUPABASE_URL: "https://blbwxnbbdsqkxbuvcrtn.supabase.co",
@@ -35,6 +36,19 @@ const KaraokeApp = {
             CHEER: "soundEffects/scoreSound.mp3",
             SUCCESS: "soundEffects/scoreSound.mp3",
             FAIL: "soundEffects/scoreSound.mp3"
+        },
+        // Same digit clicks remote.html's Number Search uses.
+        NUMBER_SOUNDS: {
+            0: "soundEffects/zero.mp3",
+            1: "soundEffects/one.mp3",
+            2: "soundEffects/two.mp3",
+            3: "soundEffects/three.mp3",
+            4: "soundEffects/four.mp3",
+            5: "soundEffects/five.mp3",
+            6: "soundEffects/six.mp3",
+            7: "soundEffects/seven.mp3",
+            8: "soundEffects/eight.mp3",
+            9: "soundEffects/nine.mp3"
         },
         PREFERRED_CHANNELS: [
             'UCutZyApGOjqhOS-pp7yAj4Q', // ATOME KARAOKE
@@ -48,6 +62,10 @@ const KaraokeApp = {
         // the tap-to-start prompt takes over. Long enough to cover a cold BUFFERING
         // on a slow connection, short enough that nobody stares at a black screen.
         PLAY_GATE_GRACE_MS: 4000,
+
+        // While a song is on stage, an unfinished number entry reverts to the
+        // now-playing title this long after the last digit/backspace.
+        STAGE_NUMBER_REVERT_MS: 5000,
 
         // --- Microphone capture & live tuning ---
         // The browser's automatic gain control stays off (it pumps the level
@@ -143,8 +161,17 @@ const KaraokeApp = {
         heartbeatBusy: false,
         heartbeatDebounce: null,
         heartbeatHasNowPlaying: null,
-        // Embedded songbook panel (top-left of the stage)
+        // Embedded songbook panel (top-right of the stage)
         songbookSongs: [],
+        // 6-digit code -> { code, title, artist }; shared by the stage number
+        // preview, queue artist labels and songbook rows.
+        songByCode: new Map(),
+        // Digits typed into the welcome-screen number display, before padding.
+        stageDigits: '',
+        // Auto-revert timer for number entry during an active song.
+        stageNumberRevertTimer: null,
+        // Lazily created Audio pool for digit clicks (built on first keypress).
+        digitAudioPool: null,
         songbookClient: null,
         songbookRefreshTimer: null,
         songbookStatusTimer: null,
@@ -171,6 +198,7 @@ const KaraokeApp = {
         this.initMobileScaling();
         this.initStageQR();
         this.restoreQRState();
+        this.restoreStageControlsState();
         this.initSongbookBridge();
         this.initRemoteControl();
         this.initSongbookPanel();
@@ -200,9 +228,11 @@ const KaraokeApp = {
             'micSensitivity', 'micSensitivityValue',
             'qrOverlay', 'qrStage', 'qrToggleBtn', 'playPauseBtn', 'playerIdBadge',
             'queueOverlay', 'queueNextTitle', 'queueNextRow', 'queueCountBadge',
+            'queueNextArtist', 'queueNextSep',
             'alertTitle', 'alertMessage', 'customAlert', 'bgvPlayer', 'playGate', 'playGateReason', 'playGateSong',
             'songbookPanel', 'songbookList', 'songbookFilter', 'songbookStatus',
-            'songbookCount', 'songbookCloseBtn', 'openSBBtn'
+            'songbookCount', 'songbookCloseBtn', 'openSBBtn',
+            'stageNumberInput', 'welcomeTitle', 'stageControls', 'controlsToggleBtn'
         ];
         ids.forEach(id => this.elements[id] = document.getElementById(id));
     },
@@ -302,6 +332,8 @@ const KaraokeApp = {
     // Replaces the three duplicated loadVideoById sequences so every song arms the
     // autoplay watchdog exactly once.
     loadSong(id, title) {
+        // YouTube may still be booting if a number was played immediately.
+        if (!this.state.player || typeof this.state.player.loadVideoById !== 'function') return;
         this.prepareForNewSong();
         this.state.idle = false;
         this.hideBackgroundVideo();
@@ -446,17 +478,36 @@ const KaraokeApp = {
     // against the songbook. Left null for title searches, where the host picked the
     // song by name and a number would be meaningless.
     handleFoundVideo(id, playNow, title, thumbnail = null, songbookNumber = null) {
+        const code = songbookNumber != null && songbookNumber !== ''
+            ? formatSongNumber(songbookNumber) : '';
+        const bookSong = code ? this.state.songByCode.get(code) : null;
+
+        // Remote commands and cache lookups arrive as "Title - Artist". Keep
+        // the title half for the stage/queue, and remember the artist for the
+        // "NEXT: title - artist" row. The songbook map is the trusted source
+        // when a verified row is available.
+        const parts = String(title || '').split(' - ');
+        let displayTitle = parts.length > 1 ? parts[0].trim() : (title || `Video: ${id}`);
+        let artist = parts.length > 1 ? parts.slice(1).join(' - ').trim() : '';
+        if (bookSong && bookSong.artist && bookSong.artist !== 'N/A') {
+            artist = bookSong.artist;
+        }
+        if (!displayTitle) displayTitle = `Video: ${id}`;
+
         const song = {
             id,
-            title: title || `Video: ${id}`,
+            title: displayTitle,
+            artist,
             thumbnail: thumbnail || `https://img.youtube.com/vi/${id}/mqdefault.jpg`,
-            queueNumber: songbookNumber
+            queueNumber: code || null
         };
 
-        // Security check: Prevent interrupting an active performance.
-        const playerState = this.state.player && typeof this.state.player.getPlayerState === 'function' ? 
-                           this.state.player.getPlayerState() : -1;
-        const isSongActive = playerState === YT.PlayerState.PLAYING || playerState === YT.PlayerState.BUFFERING;
+        // Security check: Prevent interrupting an active performance. YT may
+        // still be loading when a number is played very early, so guard it.
+        const hasYT = typeof YT !== 'undefined';
+        const playerState = hasYT && this.state.player && typeof this.state.player.getPlayerState === 'function'
+            ? this.state.player.getPlayerState() : -1;
+        const isSongActive = hasYT && (playerState === YT.PlayerState.PLAYING || playerState === YT.PlayerState.BUFFERING);
 
         if (playNow && !isSongActive) {
             this.loadSong(id, song.title);
@@ -465,9 +516,9 @@ const KaraokeApp = {
             // the song is added to the end of the queue to avoid interrupting the performance.
             this.state.songQueue.push(song);
             this.updateQueueUI();
-            
+
             // Auto-trigger playback if the player is currently idle/cued
-            if (playerState === YT.PlayerState.ENDED || playerState === -1 || playerState === YT.PlayerState.CUED) {
+            if (!hasYT || playerState === YT.PlayerState.ENDED || playerState === -1 || playerState === YT.PlayerState.CUED) {
                 this.playNextInQueue();
             }
         }
@@ -510,19 +561,22 @@ const KaraokeApp = {
 
     // Updates the Dynamic Island and status text.
     updateNowPlayingUI(title) {
-        const { nowPlaying, playerPlaceholder, dynamicIsland } = this.elements;
+        const { playerPlaceholder, dynamicIsland } = this.elements;
+        // Whatever happens on stage, any in-progress number entry is cleared
+        // and the hidden welcome input must stop owning keystrokes.
+        this.resetStageNumberInput();
         this.state.nowPlayingTitle = title || null;
+        this.setDynamicIslandNumberEntry(null);
         if (title) {
-            nowPlaying.innerText = "🎵 " + title;
             playerPlaceholder.classList.add('hidden');
             dynamicIsland.classList.add('active');
             document.title = `🎤 Now Playing: ${title}`;
         } else {
-            nowPlaying.innerText = "Ready to Sing";
             playerPlaceholder.classList.remove('hidden');
             dynamicIsland.classList.remove('active');
             document.title = this.CONFIG.APP_TITLE;
         }
+        if (this.elements.stageNumberInput) this.elements.stageNumberInput.blur();
         // Presence includes what is playing, so remotes can confirm with the
         // truth instead of a guess.
         this.requestHeartbeat();
@@ -567,9 +621,14 @@ const KaraokeApp = {
         if (total === 0) {
             const empty = document.createElement("div");
             empty.className = "queue-empty";
-            empty.textContent = "Queue is empty \u2014 search or scan to add songs";
+            empty.textContent = "No songs reserved \u2014 search or scan to add songs";
             strip.appendChild(empty);
             if (nextTitle) nextTitle.textContent = 'Nothing queued';
+            if (this.elements.queueNextArtist) {
+                this.elements.queueNextArtist.textContent = '';
+                this.elements.queueNextArtist.hidden = true;
+            }
+            if (this.elements.queueNextSep) this.elements.queueNextSep.hidden = true;
             if (nextRow) nextRow.classList.remove("is-flashing");
             return;
         }
@@ -599,8 +658,17 @@ const KaraokeApp = {
             strip.appendChild(chip);
         });
 
-        // The line under the strip is the host's "what plays next" answer.
-        if (nextTitle) nextTitle.textContent = this.state.songQueue[0].title;
+        // The line under the strip is the host's "what plays next" answer:
+        // NEXT: title - artist.
+        const next = this.state.songQueue[0];
+        if (nextTitle) nextTitle.textContent = next.title;
+        const artistEl = this.elements.queueNextArtist;
+        const sepEl = this.elements.queueNextSep;
+        if (artistEl) {
+            artistEl.textContent = next.artist || '';
+            artistEl.hidden = !next.artist;
+        }
+        if (sepEl) sepEl.hidden = !next.artist;
         this.flashNextRow();
     },
 
@@ -624,6 +692,172 @@ const KaraokeApp = {
         if (index < 0 || index >= this.state.songQueue.length) return;
         this.state.songQueue.splice(index, 1);
         this.updateQueueUI();
+    },
+
+    // --- Stage number display (idle screen) ---
+    // Mirrors remote.html's Number Search: digits fill six slots from the
+    // right, and the welcome title previews the song while you type.
+
+    // True while a song owns the stage (placeholder hidden). Number entry is
+    // routed through the Dynamic Island in this state instead of the hidden
+    // welcome-screen field.
+    isStageActive() {
+        const placeholder = this.elements.playerPlaceholder;
+        return !!(placeholder && placeholder.classList.contains('hidden'));
+    },
+
+    // Swaps the island between the normal now-playing title and a six-slot
+    // number being typed. state.nowPlayingTitle is never touched: heartbeat,
+    // remotes and the tap-to-start gate keep reporting the real song.
+    setDynamicIslandNumberEntry(code) {
+        const { nowPlaying, dynamicIsland } = this.elements;
+        if (!nowPlaying || !dynamicIsland) return;
+        if (code) {
+            nowPlaying.innerText = formatSongNumber(code);
+            dynamicIsland.classList.add('is-number-entry');
+        } else {
+            nowPlaying.innerText = this.state.nowPlayingTitle
+                ? '🎵 ' + this.state.nowPlayingTitle
+                : 'Ready to Sing';
+            dynamicIsland.classList.remove('is-number-entry');
+        }
+    },
+
+    clearStageNumberEntry() {
+        this.resetStageNumberInput();
+        this.setDynamicIslandNumberEntry(null);
+    },
+
+    // The 5s window restarts on every keystroke, so it always means "5 seconds
+    // since the last digit" rather than "5 seconds since the first one".
+    scheduleStageNumberRevert() {
+        clearTimeout(this.state.stageNumberRevertTimer);
+        this.state.stageNumberRevertTimer = null;
+        if (!this.isStageActive() || !this.state.stageDigits) return;
+        this.state.stageNumberRevertTimer = setTimeout(() => {
+            this.state.stageNumberRevertTimer = null;
+            this.clearStageNumberEntry();
+        }, this.CONFIG.STAGE_NUMBER_REVERT_MS);
+    },
+
+    // Digit clicks, identical in spirit to remote.html's pad audio. The Audio
+    // objects are created on the first keypress so autoplay policies are happy.
+    playDigitSound(digit) {
+        // The stage is for singing: no key clicks during a song or the results.
+        if (this.isStageActive() || this.state.isScoreRevealed) return;
+        if (!/^[0-9]$/.test(String(digit))) return;
+        if (!this.state.digitAudioPool) {
+            this.state.digitAudioPool = {};
+            Object.keys(this.CONFIG.NUMBER_SOUNDS).forEach(d => {
+                const audio = new Audio(this.CONFIG.NUMBER_SOUNDS[d]);
+                audio.preload = 'auto';
+                audio.volume = 0.5;
+                this.state.digitAudioPool[d] = audio;
+            });
+        }
+        const audio = this.state.digitAudioPool[String(digit)];
+        if (!audio) return;
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+    },
+
+    // Physical digit keys work even before the field is clicked: the first one
+    // fills the six-slot display and focuses it for normal typing thereafter.
+    appendStageDigit(digit) {
+        const active = this.isStageActive();
+        const input = this.elements.stageNumberInput;
+        if (!input && !active) return;
+        this.state.stageDigits = (this.state.stageDigits + digit).slice(-6);
+        const code = formatSongNumber(this.state.stageDigits);
+        if (input) input.value = code;
+
+        if (active) {
+            this.setDynamicIslandNumberEntry(code);
+            this.scheduleStageNumberRevert();
+        } else {
+            this.updateStageNumberPreview(code);
+            this.playDigitSound(digit);
+            if (input) input.focus();
+        }
+    },
+
+    backspaceStageNumber() {
+        const active = this.isStageActive();
+        const input = this.elements.stageNumberInput;
+        if (!input && !active) return;
+        this.state.stageDigits = this.state.stageDigits.slice(0, -1);
+        const code = this.state.stageDigits ? formatSongNumber(this.state.stageDigits) : '';
+        if (input) input.value = code;
+
+        if (active) {
+            if (code) {
+                this.setDynamicIslandNumberEntry(code);
+                this.scheduleStageNumberRevert();
+            } else {
+                this.clearStageNumberEntry();
+            }
+        } else {
+            this.updateStageNumberPreview(code);
+        }
+    },
+
+    resetStageNumberInput() {
+        clearTimeout(this.state.stageNumberRevertTimer);
+        this.state.stageNumberRevertTimer = null;
+        this.state.stageDigits = '';
+        const input = this.elements.stageNumberInput;
+        if (input) input.value = '';
+        const title = this.elements.welcomeTitle;
+        if (title) title.textContent = this.CONFIG.APP_TITLE;
+    },
+
+    updateStageNumberPreview(code) {
+        const title = this.elements.welcomeTitle;
+        if (!title) return;
+        const song = code ? this.state.songByCode.get(code) : null;
+        title.textContent = song ? song.title : this.CONFIG.APP_TITLE;
+    },
+
+    onStageNumberInput() {
+        const input = this.elements.stageNumberInput;
+        if (!input) return;
+        // Digits only, keeping the last six: a 7th digit shifts the oldest off.
+        this.state.stageDigits = String(input.value || '').replace(/\D/g, '').slice(-6);
+        const code = this.state.stageDigits ? formatSongNumber(this.state.stageDigits) : '';
+        input.value = code;
+        this.updateStageNumberPreview(code);
+    },
+
+    async playStageNumber() {
+        if (this.state.isScoreRevealed) return;
+        // Enter starts the reserve immediately; the pending revert must not
+        // fire while the lookup is still running.
+        clearTimeout(this.state.stageNumberRevertTimer);
+        this.state.stageNumberRevertTimer = null;
+        const code = this.state.stageDigits ? formatSongNumber(this.state.stageDigits) : '';
+        if (!code) return;
+        // Enter while an alert is up belongs to the alert (see handleGlobalKeyDown).
+        const alert = this.elements.customAlert;
+        if (alert && alert.style.display === 'flex') return;
+
+        // The songbook is already in memory, so a known number can start
+        // immediately instead of waiting for the cache endpoint on Enter.
+        const song = this.state.songByCode.get(code);
+        if (song && song.videoId && this.state.player && typeof YT !== 'undefined') {
+            this.handleFoundVideo(song.videoId, true, song.title, null, code);
+            this.clearStageNumberEntry();
+            return;
+        }
+
+        // Unknown/not loaded yet: show feedback while the lookup runs (only
+        // visible on the idle stage; the island keeps the typed number).
+        const title = this.elements.welcomeTitle;
+        if (title && !this.isStageActive()) title.textContent = 'Loading…';
+        try {
+            await this.playSongByNumber(code, true);
+        } finally {
+            this.clearStageNumberEntry();
+        }
     },
 
     // --- 8. Audio Analysis & Scoring Engine ---
@@ -910,6 +1144,7 @@ const KaraokeApp = {
     showFinalScore() {
         if (this.state.isScoreRevealed) return;
         this.state.isScoreRevealed = true;
+        this.clearStageNumberEntry();
         this.stopScoring();
 
         const score = Math.min(Math.floor(this.state.peakScore), 100);
@@ -1296,6 +1531,34 @@ const KaraokeApp = {
         try { localStorage.setItem('rk_qr_visible', show ? '1' : '0'); } catch (e) { /* private mode */ }
     },
 
+    // Collapsible transport strip. The toggle stays visible when collapsed so
+    // the host always has an on-stage way to restore the controls.
+    restoreStageControlsState() {
+        let saved = null;
+        try { saved = localStorage.getItem('rk_controls_visible'); } catch (e) { /* private mode */ }
+        this.toggleStageControls(saved === null ? true : saved === '1');
+    },
+
+    toggleStageControls(force) {
+        const bar = this.elements.stageControls;
+        if (!bar) return;
+        const btn = this.elements.controlsToggleBtn;
+        const show = typeof force === 'boolean'
+            ? force
+            : bar.classList.contains('controls-collapsed');
+        bar.classList.toggle('controls-collapsed', !show);
+        if (btn) {
+            btn.innerHTML = `<span class="icon" aria-hidden="true">${show ? '👁️' : '⚙️'}</span>`;
+            btn.setAttribute('aria-label', show ? 'Hide controls' : 'Show controls');
+            btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        }
+        // The mic popover is anchored above the strip; don't leave it floating
+        // on its own when the strip collapses.
+        if (!show) this.toggleMicPanel(false);
+        try { localStorage.setItem('rk_controls_visible', show ? '1' : '0'); } catch (e) { /* private mode */ }
+        return show;
+    },
+
     // Applies a restored/remote volume. The YouTube player instance survives
     // loadVideoById, so this persists across songs automatically.
     setVolume(value) {
@@ -1384,7 +1647,7 @@ const KaraokeApp = {
         };
     },
 
-    // --- Embedded songbook panel (top-left) ---
+    // --- Embedded songbook panel (top-right) ---
     // Renders the same verified songs as songbook.html, but in-page. The host
     // can filter the list and play/reserve a song without leaving the player.
 
@@ -1480,9 +1743,20 @@ const KaraokeApp = {
                 return {
                     code: formatSongNumber(song.song_number != null ? song.song_number : song.id),
                     title: parts[0] || 'Untitled',
-                    artist: parts.slice(1).join(' - ') || 'N/A'
+                    artist: parts.slice(1).join(' - ') || 'N/A',
+                    // Kept so the stage can play a known number without a
+                    // round-trip to the cache endpoint on every Enter press.
+                    videoId: song.video_id || null
                 };
             });
+            // One lookup shared by the stage number preview and queue labels.
+            this.state.songByCode = new Map(
+                this.state.songbookSongs.map(song => [song.code, song])
+            );
+            // A code may have been typed before the songbook finished loading.
+            if (this.state.stageDigits) {
+                this.updateStageNumberPreview(formatSongNumber(this.state.stageDigits));
+            }
 
             this.renderSongbook();
             const filter = this.elements.songbookFilter;
@@ -1718,15 +1992,18 @@ const KaraokeApp = {
         }
     },
 
-    // The song on stage while it is busy, else null. Mirrors the
-    // PLAYING/BUFFERING test handleFoundVideo() uses to queue instead of play,
-    // so the remote's confirmation matches what the player will actually do.
-    getBusySongTitle() {
-        if (this.state.idle || !this.state.player) return null;
-        if (typeof YT === 'undefined' || typeof this.state.player.getPlayerState !== 'function') return null;
+    // PLAYING/BUFFERING test shared with handleFoundVideo(), so the remote's
+    // confirmation matches what the player will actually do.
+    isStageBusy() {
+        if (this.state.idle || this.state.isScoreRevealed || !this.state.player) return false;
+        if (typeof YT === 'undefined' || typeof this.state.player.getPlayerState !== 'function') return false;
         const state = this.state.player.getPlayerState();
-        const busy = state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING;
-        return busy ? (this.state.nowPlayingTitle || 'A song') : null;
+        return state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING;
+    },
+
+    // The song on stage while it is busy, else null.
+    getBusySongTitle() {
+        return this.isStageBusy() ? (this.state.nowPlayingTitle || 'A song') : null;
     },
 
     // Nudges a heartbeat right after a playback transition, so the remote's
@@ -1866,9 +2143,29 @@ const KaraokeApp = {
         if (this.elements.micSensitivity) {
             this.elements.micSensitivity.addEventListener('input', (e) => this.setMicSensitivity(e.target.value));
         }
+        // The global key handler deliberately ignores keys typed in inputs, so
+        // the stage number field owns its own input/Enter listeners.
+        const numberInput = this.elements.stageNumberInput;
+        if (numberInput) {
+            numberInput.addEventListener('input', () => {
+                // During a song the global handler owns the keys; the hidden
+                // welcome field must not queue a second copy of the request.
+                if (this.isStageActive()) return;
+                this.onStageNumberInput();
+            });
+            numberInput.addEventListener('keydown', (event) => {
+                if (this.isStageActive()) return;
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    this.playStageNumber();
+                } else if (/^[0-9]$/.test(event.key) && !event.repeat) {
+                    this.playDigitSound(event.key);
+                }
+            });
+        }
     },
 
-    // Maps physical keys (Z, C, B, M, Q, F, P) to app actions.
+    // Maps physical keys (Z, C, B, M, Q, H, F, P) to app actions.
     handleGlobalKeyDown(event) {
         // Never hijack browser/OS shortcuts (Ctrl+F find, Cmd+, settings, Alt+Tab).
         if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1882,13 +2179,38 @@ const KaraokeApp = {
             return; // Block other shortcuts while alert is active
         }
 
+        const target = event.target;
+        const inFormField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+            || target.tagName === 'SELECT' || target.isContentEditable);
+        const activeStage = this.isStageActive();
+        const stageInputFocused = target === this.elements.stageNumberInput;
+
+        // Number keys work both on the idle welcome screen and while a song is
+        // on stage (the island shows the digits). Other form fields keep their
+        // own keys. If the hidden number field still has focus during a song,
+        // take its keys here so it cannot queue a duplicate request.
+        const routeNumberKeys = !inFormField || (activeStage && stageInputFocused);
+        if (routeNumberKeys && !this.state.isScoreRevealed) {
+            if (/^[0-9]$/.test(event.key) && !event.repeat) {
+                event.preventDefault();
+                this.appendStageDigit(event.key);
+                return;
+            }
+            if (event.key === 'Backspace') {
+                event.preventDefault();
+                this.backspaceStageNumber();
+                return;
+            }
+            if (event.key === 'Enter' && this.state.stageDigits) {
+                event.preventDefault();
+                this.playStageNumber();
+                return;
+            }
+        }
+
         // Typing in a form field (e.g. the songbook filter) must never trigger
         // Z/C/B/M/Q/F shortcuts.
-        const target = event.target;
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
-            || target.tagName === 'SELECT' || target.isContentEditable)) {
-            return;
-        }
+        if (inFormField) return;
 
         // Built from the SHORTCUTS table so the handler and the <kbd> badges on
         // the buttons can never disagree.
@@ -1962,6 +2284,7 @@ window.openSongBook = () => KaraokeApp.openSongBook();
 window.openManage = () => KaraokeApp.openManage();
 window.togglePlayPause = () => KaraokeApp.togglePlayPause();
 window.toggleQR = () => KaraokeApp.toggleQR();
+window.toggleStageControls = () => KaraokeApp.toggleStageControls();
 window.getPlayerShortId = () => KaraokeApp.getPlayerShortId();
 window.getPlayerId = () => KaraokeApp.getPlayerId();
 

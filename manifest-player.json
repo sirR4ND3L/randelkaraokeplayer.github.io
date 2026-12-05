@@ -1,7 +1,7 @@
 {
-  "name": "Randel Karaoke Player",
-  "short_name": "Karaoke Player",
-  "description": "A next-generation karaoke player with real-time scoring, song queuing and a phone remote.",
+  "name": "RCC Karaoke",
+  "short_name": "RCC Karaoke",
+  "description": "A karaoke player with real-time scoring, song queuing and a phone remote.",
   "start_url": "index.html",
   "scope": ".",
   "display": "standalone",
