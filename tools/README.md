@@ -31,8 +31,8 @@ export any variables yourself. Node 18+ is required (v24 recommended).
 
 ## Daily — nothing to run
 
-GitHub Actions seeds and scans **up to 60 songs** every day at **01:00 UTC
-(09:00 PHT)**, with 2 seconds between searches and a 60-search/day cap
+GitHub Actions seeds and scans **up to 60 songs** every day at **01:07 UTC
+(09:07 PHT)**, with 2 seconds between searches and a 60-search/day cap
 (20 searches of headroom under the usual quota). You only act when you want to
 add songs to the songbook.
 

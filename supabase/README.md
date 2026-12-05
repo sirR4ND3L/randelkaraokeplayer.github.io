@@ -155,7 +155,7 @@ The scan worker checkpoints after every row, so it is safe to stop and rerun.
 
 **Recommended: GitHub Actions (no Windows machine needed).**
 `.github/workflows/daily-scan.yml` runs the idempotent seed + one scan batch
-every day at 01:00 UTC (09:00 in the Philippines). Setup:
+every day at 01:07 UTC (09:07 in the Philippines). Setup:
 
 1. GitHub → repo → **Settings → Secrets and variables → Actions → New repository
    secret**: add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the secret key

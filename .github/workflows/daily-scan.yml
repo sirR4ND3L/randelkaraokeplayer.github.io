@@ -11,11 +11,12 @@ name: Daily admin catalog scan
 #   2. Commit and push this file to the default branch.
 #   3. Test with Actions -> "Daily admin catalog scan" -> Run workflow.
 #
-# Cron is UTC: 01:00 UTC = 09:00 Philippines (UTC+8). Adjust for your timezone.
+# Cron is UTC: 01:07 UTC = 09:07 Philippines (UTC+8). Off the hour to avoid
+# GitHub's peak-hour scheduling delays. Adjust for your timezone.
 
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '7 1 * * *'
   workflow_dispatch:
 
 permissions:
