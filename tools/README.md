@@ -78,6 +78,12 @@ node tools/run-daily-scan.mjs
 
 # Reset a failed/no-match row so it can be scanned again
 node tools/review-admin-catalog-matches.mjs --reset-ids 30
+
+# Bulk-approve every needs_review row with score >= 0.9000 (preview first).
+# --exact approves only rows scoring exactly 0.9000. Approval is not import:
+# still run the import preview/commit above to enter the songbook.
+node tools/approve-by-score-admin-catalog-matches.mjs
+node tools/approve-by-score-admin-catalog-matches.mjs --exact --commit --yes
 ```
 
 ## Status meanings
