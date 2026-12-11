@@ -47,12 +47,18 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET') return;
 
     const url = new URL(request.url);
+    // Range requests (e.g. <video> seeking/streaming for bgv.mp4) expect 206
+    // Partial Content. The Cache API cannot store 206 responses, and serving a
+    // cached full 200 to a Range request also breaks media playback. Let the
+    // browser handle these directly.
+    if (request.headers.has('range')) return;
+
     if (url.hostname === 'unpkg.com' && url.pathname.includes('jsqr')) {
         event.respondWith(
             caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-                if (response.ok) {
+                if (response.status === 200) {
                     const copy = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
                 }
                 return response;
             }))
@@ -70,9 +76,11 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(
             fetch(request)
                 .then((response) => {
-                    if (response.ok && isRemote) {
+                    // Cache only full (200) responses. 206 Partial Content (Range
+                    // requests) is not storable by the Cache API and throws.
+                    if (response.status === 200 && isRemote) {
                         const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put('remote.html', copy));
+                        caches.open(CACHE_NAME).then((cache) => cache.put('remote.html', copy)).catch(() => {});
                     }
                     return response;
                 })
@@ -92,9 +100,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
         caches.match(request).then((cached) => {
             const network = fetch(request).then((response) => {
-                if (response.ok) {
+                // Cache only full (200) same-origin responses. 206 Partial
+                // Content (e.g. Range requests for bgv.mp4) is not supported by
+                // Cache.put() and causes an uncaught TypeError in the SW.
+                if (response.status === 200) {
                     const copy = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
                 }
                 return response;
             });

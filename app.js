@@ -253,7 +253,13 @@ const KaraokeApp = {
         this.state.player = new YT.Player('player', {
             height: '100%',
             width: '100%',
+            // origin tells the IFrame API which parent origin to target with
+            // postMessage, preventing "target origin ... does not match the
+            // recipient window's origin" console errors. window.location.origin
+            // keeps this correct on GitHub Pages, localhost, and any future host.
+            host: 'https://www.youtube.com',
             playerVars: { 
+                'origin': window.location.origin,
                 'rel': 0, 
                 'showinfo': 0, 
                 'iv_load_policy': 3, 
