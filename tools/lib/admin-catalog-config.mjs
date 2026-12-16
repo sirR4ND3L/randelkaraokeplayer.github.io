@@ -150,6 +150,8 @@ export function getConfig() {
     minConfidence: num('CATALOG_MIN_CONFIDENCE', 0.5),
     autoApprove: bool('CATALOG_AUTO_APPROVE', false),
     autoApproveMinConfidence: num('CATALOG_AUTO_APPROVE_MIN_CONFIDENCE', 0.95),
+    autoReject: bool('CATALOG_AUTO_REJECT', false),
+    autoRejectBelow: num('CATALOG_AUTO_REJECT_BELOW', 0.7),
     pageSize: Math.max(1, int('CATALOG_PAGE_SIZE', 1000)),
     upsertChunk: Math.max(1, int('CATALOG_UPSERT_CHUNK', 500)),
     bucket: str('CATALOG_BUCKET', 'catalogs'),
