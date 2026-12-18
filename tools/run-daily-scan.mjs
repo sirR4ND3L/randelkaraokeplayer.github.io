@@ -63,6 +63,11 @@ async function main() {
   }
   const scanCode = await run('scan-admin-catalog-matches.mjs');
   if (scanCode !== 0) throw new Error('scan failed; see the log for details.');
+  if (config.autoReject) {
+    log(`auto-reject: scores below ${config.autoRejectBelow.toFixed(4)} -> skipped`);
+    const rejectCode = await run('reject-by-score-admin-catalog-matches.mjs', ['--commit', '--yes']);
+    if (rejectCode !== 0) throw new Error('auto-reject failed; see the log for details.');
+  }
   log('daily run completed. Review with: node tools/review-admin-catalog-matches.mjs --report');
 }
 

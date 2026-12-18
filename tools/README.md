@@ -61,6 +61,29 @@ Skipping it leaves the songbook untouched.
 Only rows you explicitly approve are imported. Already-imported rows are never
 imported twice, and duplicates are rechecked at import time.
 
+### One-command triage (recommended)
+
+Your score history says 0.9+ is the trustworthy zone (155 of 165 imported
+rows), 0.7-0.8 occasionally contains real matches worth a look, and 0.5-0.6 is
+mostly title-only noise. So the practical policy is:
+
+```powershell
+# score >= 0.9000 -> approved (preview first, then commit)
+node tools/approve-by-score-admin-catalog-matches.mjs
+node tools/approve-by-score-admin-catalog-matches.mjs --commit --yes
+
+# score < 0.7000 -> skipped (preview first, then commit)
+node tools/reject-by-score-admin-catalog-matches.mjs
+node tools/reject-by-score-admin-catalog-matches.mjs --commit --yes
+
+# 0.7000-0.8999 stays in needs_review: review/approve/pick those by hand
+node tools/review-admin-catalog-matches.mjs --list --status needs_review --limit 50
+```
+
+Rejecting does not delete anything: rows become `skipped`, and
+`review --reset-ids <ids>` brings any of them back. Imports are still a
+separate explicit step.
+
 ## Optional commands
 
 ```powershell
@@ -76,7 +99,7 @@ node tools/seed-admin-catalog-matches.mjs
 # Same seed + scan cycle as the scheduled job, manually
 node tools/run-daily-scan.mjs
 
-# Reset a failed/no-match row so it can be scanned again
+# Reset a failed/no-match/rejected row so it can be scanned again
 node tools/review-admin-catalog-matches.mjs --reset-ids 30
 
 # Bulk-approve every needs_review row with score >= 0.9000 (preview first).
@@ -84,7 +107,18 @@ node tools/review-admin-catalog-matches.mjs --reset-ids 30
 # still run the import preview/commit above to enter the songbook.
 node tools/approve-by-score-admin-catalog-matches.mjs
 node tools/approve-by-score-admin-catalog-matches.mjs --exact --commit --yes
+
+# Bulk-reject every needs_review row with score < 0.7000 (preview first).
+# --score 0.9 tightens the floor; --inclusive also rejects score == floor.
+node tools/reject-by-score-admin-catalog-matches.mjs
+node tools/reject-by-score-admin-catalog-matches.mjs --commit --yes
 ```
+
+To make rejection automatic after every daily scan, set
+`CATALOG_AUTO_REJECT=true` and optionally `CATALOG_AUTO_REJECT_BELOW=0.7` in
+`.env`. In GitHub Actions, add the same variables to the env block of the
+"Seed + scan one quota-safe batch" step in `.github/workflows/daily-scan.yml`.
+The workflow still never imports anything.
 
 ## Status meanings
 
@@ -94,7 +128,7 @@ node tools/approve-by-score-admin-catalog-matches.mjs --exact --commit --yes
 | `needs_review` | Candidate found — needs your decision |
 | `no_match` | Search ran, nothing acceptable (30-day cooldown) |
 | `duplicate_songbook` | Already in the official songbook — no search/import |
-| `skipped` | You rejected it |
+| `skipped` | You rejected it (or auto-rejected below the score floor) |
 | `approved` | Your approval; waiting for import |
 | `imported` | Now an official songbook row |
 | `error` | Failed; will retry with backoff |
