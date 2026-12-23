@@ -24,7 +24,7 @@ const CONFIG = {
         'UCLibmOHbJSf1EAke-seSp8A' // Global karaoke tv
     ],
     MAX_SEARCH_RESULTS: 6,
-    MAX_SONGS_RENDERED: 300
+    SONGS_PAGE_SIZE: 1000
 };
 
 const supabaseClient = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
@@ -555,26 +555,46 @@ const createSongCard = (song) => {
 };
 
 async function fetchSongRows(term) {
-    const order = (query) => query
-        .order('video_title', { ascending: true })
-        .order('is_verified', { ascending: true })
-        .limit(CONFIG.MAX_SONGS_RENDERED);
-
     const base = () => supabaseClient.from(CONFIG.TABLE_NAME).select();
 
-    if (!term) return await order(base());
+    const fetchAllPages = async (useLegacySongNumber = false) => {
+        const rows = [];
+        let from = 0;
 
-    if (/^\d+$/.test(term)) {
-        const numeric = Number(term);
-        let result = await order(base().or(`video_title.ilike.%${term}%,song_number.eq.${numeric}`));
-        // Pre-migration fallback: search the internal id instead.
-        if (result.error && isMissingColumn(result.error, 'song_number')) {
-            result = await order(base().or(`video_title.ilike.%${term}%,id.eq.${numeric}`));
+        while (true) {
+            let query = base();
+            if (term && /^\d+$/.test(term)) {
+                const numeric = Number(term);
+                query = query.or(
+                    `video_title.ilike.%${term}%,${useLegacySongNumber ? 'id' : 'song_number'}.eq.${numeric}`
+                );
+            } else if (term) {
+                query = query.ilike('video_title', `%${term}%`);
+            }
+
+            const { data, error } = await query
+                .order('video_title', { ascending: true })
+                .order('is_verified', { ascending: true })
+                .order('id', { ascending: true })
+                .range(from, from + CONFIG.SONGS_PAGE_SIZE - 1);
+
+            if (error) return { data: null, error };
+
+            const page = data || [];
+            rows.push(...page);
+            if (page.length < CONFIG.SONGS_PAGE_SIZE) break;
+            from += CONFIG.SONGS_PAGE_SIZE;
         }
-        return result;
-    }
 
-    return await order(base().ilike('video_title', `%${term}%`));
+        return { data: rows, error: null };
+    };
+
+    let result = await fetchAllPages();
+    if (term && /^\d+$/.test(term) && result.error && isMissingColumn(result.error, 'song_number')) {
+        // Pre-migration fallback: search the internal id instead.
+        result = await fetchAllPages(true);
+    }
+    return result;
 }
 
 async function loadSongs() {
